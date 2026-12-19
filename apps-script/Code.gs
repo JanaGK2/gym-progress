@@ -2,6 +2,8 @@
 // Paste this whole file into Extensions > Apps Script, then Deploy > New deployment > Web app.
 // The app only talks to this script with the secret below, so keep the web app URL to yourself.
 
+/** @OnlyCurrentDoc  Limits this script's access to this one spreadsheet, nothing else in your Google account. */
+
 const SECRET = '__SECRET__';
 
 const TABS = {
