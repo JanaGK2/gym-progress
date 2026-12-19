@@ -16,6 +16,10 @@ shows what you did last time so you know what to beat, and saves it to your own 
 - **Quick-pick buttons** for your most used exercises in the last 60 days, topped up with common ones.
 - **Soreness tab** to log soreness by body part (tap once, twice or three times for mild to hard to move), any day. A **check-in** also pops up on the two days after training. Any pain is flagged next to that
   session's exercises the next time you log them.
+- **Focus tab**: a daily recommendation based on the last 7 days and soreness from today and yesterday. It shows
+  which muscle groups to avoid, which to go easy on, and which need work, with example exercises. Each
+  exercise is mapped to 13 muscle groups (`muscles.js`): under 4 weighted sets a week means needs work, and over
+  16 a week, or over 8 since yesterday, means go easy.
 - **History** by day, filterable by exercise.
 - **Works with weak gym Wi-Fi.** Entries are saved on the phone first and sent to the Sheet when you're online.
 - **Your data stays yours.** Each entry is one row in a Google Sheet in your own Drive (tabs: Log, Check-ins,
@@ -51,5 +55,5 @@ mainstream version would need a "Sign in with Google" flow instead.
 ## Development
 
 - No dependencies. Serve the folder (e.g. `python3 -m http.server`) and open it.
-- Parser tests: `node --test tests/parser.test.js`
+- Tests: `node --test tests/parser.test.js tests/muscles.test.js`
 - When you change app files, bump `VERSION` in `sw.js` so installed copies update.

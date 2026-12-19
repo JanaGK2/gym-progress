@@ -1,6 +1,6 @@
 // Keeps the app working with weak gym Wi-Fi. Bump VERSION when the app changes.
-const VERSION = 'v10';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'parser.js', 'manifest.webmanifest',
+const VERSION = 'v11';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'parser.js', 'muscles.js', 'manifest.webmanifest',
   'apps-script/Code.gs', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

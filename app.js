@@ -172,7 +172,7 @@
     state.activity = a; save();
     document.querySelectorAll('#activity-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.a === a));
     document.querySelectorAll('.fields').forEach((f) => f.classList.toggle('show', f.dataset.for === a));
-    if (a === 'Soreness') { renderCheckin(); return; }
+    if (a === 'Soreness' || a === 'Focus') { renderCheckin(); return; }
     if (typeof renderCheckin === 'function' && $('entry-card').hidden) renderCheckin();
     $('l-exercise').textContent = a === 'Yoga' ? 'Asana' : a === 'Pilates' ? 'Exercise or block' : 'Exercise';
     $('example').textContent = examples[a];
@@ -483,6 +483,13 @@
   }
   function onSorenessTab() { return state.activity === 'Soreness'; }
   function renderCheckin() {
+    const focusTab = state.activity === 'Focus';
+    $('focus-card').hidden = !focusTab;
+    if (focusTab) {
+      for (const id of ['checkin', 'ci-history', 'entry-card', 'today-card']) $(id).hidden = true;
+      renderFocus();
+      return;
+    }
     const tab = onSorenessTab();
     const sessions = tab ? sessionsBefore($('ci-date').value || today()) : pendingCheckin();
     $('checkin').hidden = !tab && !sessions;
@@ -539,6 +546,41 @@
   $('ci-save').addEventListener('click', () => finishCheckin(false));
   $('ci-skip').addEventListener('click', () => finishCheckin(true));
   $('ci-date').value = today();
+
+  // ---------- focus: what to train and what to rest ----------
+  function renderFocus() {
+    const M = window.Muscles;
+    const r = M.assess(state.entries, state.checkins, today());
+    $('focus-title').textContent = 'Focus for ' + new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+    const body = $('focus-body');
+    let html = '';
+    if (!r.counted && !r.avoid.length && !r.easy.length) {
+      html = '<p>Log a few sessions first. After a few days this shows which muscles need work and which need a rest.</p>';
+    } else {
+      if (r.generalPain) html += '<div class="notice">You noted pain recently' + (r.painNote ? ' (' + esc(r.painNote) + ')' : '') + '. Keep today light, and see a professional if it continues.</div>';
+      if (r.overallSore >= 3) html += '<div class="notice">You felt very sore overall. A lighter day, mobility or yin yoga could be a good choice.</div>';
+      if (r.joints.length) html += '<div class="notice">Your ' + esc(r.joints.join(' and ')) + ' felt sore. Go easy on exercises that load them.</div>';
+      const block = (title, items, cls) => {
+        if (!items.length) return '';
+        return '<h3>' + title + '</h3>' + items.map((x) => '<div class="group ' + cls + '"><b>' + esc(x.group) + '</b><div class="why">' + esc(x.why) + '</div>' +
+          (x.suggest ? '<div class="try">Try: ' + esc(x.suggest.join(', ')) + '</div>' : '') + '</div>').join('');
+      };
+      html += block('Avoid today', r.avoid, 'avoid');
+      html += block('Go easy', r.easy, 'easy');
+      html += block('Focus on', r.focus.slice(0, 4), 'go');
+      if (r.focus.length > 4) html += '<p class="muted small">Also light this week: ' + esc(r.focus.slice(4).map((x) => x.group).join(', ')) + '.</p>';
+      if (r.fine.length) html += '<p class="muted small">On track: ' + esc(r.fine.map((x) => x.group).join(', ')) + '.</p>';
+      if (r.unknown.length) html += '<p class="muted small">Not counted yet (unknown muscles): ' + esc(r.unknown.join(', ')) + '.</p>';
+    }
+    body.innerHTML = html;
+    const max = Math.max(M.HIGH_WEEK, ...Object.values(r.week));
+    $('focus-bars').innerHTML = M.GROUPS.map((g) => {
+      const v = Math.round(r.week[g] * 10) / 10;
+      const cls = v < M.LOW ? 'low' : v > M.HIGH_WEEK ? 'high' : '';
+      return '<div class="bar"><span class="n">' + esc(g) + '</span><span class="track"><span class="fill ' + cls + '" style="width:' +
+        Math.min(100, (v / max) * 100) + '%"></span></span><span class="v">' + v + '</span></div>';
+    }).join('');
+  }
 
   // ---------- voice ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

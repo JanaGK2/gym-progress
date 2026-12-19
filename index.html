@@ -22,8 +22,20 @@
       <button data-a="Gym">Gym</button>
       <button data-a="Pilates">Pilates</button>
       <button data-a="Yoga">Yoga</button>
-      <button data-a="Soreness">Soreness</button>
+      <button data-a="Soreness">Sore</button>
+      <button data-a="Focus">Focus</button>
     </div>
+
+    <section id="focus-card" class="card focus" hidden>
+      <h2 id="focus-title">Today's focus</h2>
+      <p class="muted small" id="focus-sub">Based on your last 7 days and soreness from today and yesterday.</p>
+      <div id="focus-body"></div>
+      <details id="focus-details">
+        <summary>Last 7 days by muscle</summary>
+        <div id="focus-bars"></div>
+        <p class="muted small">Sets are counted per muscle: a gym set counts 1 for the main muscle and 0.5 for helpers, a pilates block counts 2, a yoga pose 1. Under 4 in a week means it needs work; over 16 in a week, or over 8 since yesterday, means go easy.</p>
+      </details>
+    </section>
 
     <section id="checkin" class="card checkin" hidden>
       <h2 id="checkin-title">How do you feel today?</h2>
@@ -203,13 +215,14 @@
       <h2>Install on your phone</h2>
       <p>In Chrome on Android, open the menu (three dots) and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>
       <button id="btn-install" class="secondary" hidden>Install now</button>
-      <p class="muted small">App version 10</p>
+      <p class="muted small">App version 11</p>
     </section>
   </main>
 
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="parser.js"></script>
+  <script src="muscles.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
