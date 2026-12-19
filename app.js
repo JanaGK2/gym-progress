@@ -34,16 +34,43 @@
 
   // ---------- exercises ----------
   const SEEDS = {
-    Gym: ['Squat', 'Bench press', 'Deadlift', 'Romanian deadlift', 'Hip thrust', 'Lat pulldown', 'Seated row',
-      'Shoulder press', 'Leg press', 'Leg curl', 'Leg extension', 'Bicep curl', 'Tricep pushdown', 'Lunges',
-      'Chest fly', 'Lateral raise', 'Pull up', 'Calf raise', 'Glute kickback', 'Plank'],
+    // Jana's 12 favourites first (dumbbell and machine), then the rest of her list, then common barbell lifts.
+    Gym: ['Dumbbell Bench Press', 'Incline Dumbbell Bench Press', 'Seated Dumbbell Shoulder Press', 'One-Arm Dumbbell Row',
+      'Dumbbell Lateral Raise', 'Sled Leg Press', 'Goblet Squat', 'Leg Extension', 'Seated Leg Curl', 'Lat Pulldown',
+      'Seated Cable Row', 'Triceps Pushdown',
+      'Hammer Curl', 'Dumbbell Bulgarian Split Squat', 'Dumbbell Fly', 'Dumbbell Shrug',
+      'Horizontal Leg Press', 'Lying Leg Curl', 'Hack Squat', 'Machine Chest Press', 'Machine Shoulder Press',
+      'Machine Chest Fly (Pec Deck)', 'Machine Calf Raise', 'Hip Adduction',
+      'Dips', 'Chin-Ups', 'Crunches', 'Bodyweight Squats',
+      'Squat', 'Bench Press', 'Deadlift', 'Romanian Deadlift', 'Hip Thrust', 'Bicep Curl', 'Lunges', 'Pull Up',
+      'Glute Kickback', 'Plank'],
     Pilates: ['Footwork', 'Hundred', 'Leg circles', 'Feet in straps', 'Rowing', 'Long stretch', 'Elephant',
       'Short spine', 'Teaser', 'Bridging', 'Side splits', 'Arm series', 'Knee stretches', 'Mermaid',
       'Side leg lifts', 'Swan', 'Roll up', 'Saw', 'Single leg stretch', 'Plank'],
-    Yoga: ['Bow pose', 'Plough pose', 'Pigeon pose', 'Crow pose', 'Wheel pose', 'Camel pose', 'Headstand',
-      'Shoulder stand', 'Downward dog', 'Warrior I', 'Warrior II', 'Warrior III', 'Triangle pose', 'Half moon',
-      'Splits', 'Forward fold', 'Tree pose', 'Dancer pose', 'Side plank', 'Cobra', 'Chaturanga', 'Fish pose',
-      'Boat pose', 'Lotus'],
+    Yoga: ['Bow Pose', 'Plough Pose',
+      'Mountain Pose', 'Chair Pose', 'Standing Forward Fold', 'Half Forward Fold', 'Wide-Legged Forward Fold',
+      'Warrior I', 'Warrior II', 'Warrior III', 'Triangle Pose', 'Extended Side Angle Pose', 'Tree Pose', 'Eagle Pose',
+      'Cat Pose', 'Cow Pose', 'Downward-Facing Dog', "Child's Pose", 'Cobra Pose', 'Locust Pose', 'Bridge Pose',
+      'Camel Pose', 'Corpse Pose',
+      'Butterfly', 'Reclining Butterfly', 'Dragon', 'Sleeping Swan', 'Square Pose', 'Shoelace', 'Frog', 'Happy Baby',
+      'Reclined Figure Four',
+      'Caterpillar', 'Half Butterfly', 'Dragonfly', 'Half Split', 'Sphinx', 'Seal', 'Saddle', 'Supine Twist',
+      'Melting Heart',
+      'Crow Pose', 'Wheel Pose', 'Headstand', 'Shoulder Stand', 'Side Plank', 'Boat Pose', 'Fish Pose', 'Dancer Pose'],
+  };
+  // Other names that should find the same pose or exercise.
+  const ALIASES = {
+    Gym: { 'leg press': 'Sled Leg Press', 'pec deck': 'Machine Chest Fly (Pec Deck)', 'tricep pushdown': 'Triceps Pushdown',
+      'cable row': 'Seated Cable Row', 'dumbbell row': 'One-Arm Dumbbell Row', 'shoulder press': 'Seated Dumbbell Shoulder Press',
+      'lateral raise': 'Dumbbell Lateral Raise', 'split squat': 'Dumbbell Bulgarian Split Squat', 'chin up': 'Chin-Ups',
+      'calf raise': 'Machine Calf Raise', 'adductors': 'Hip Adduction' },
+    Pilates: {},
+    Yoga: { 'bound angle pose': 'Butterfly', "cobbler's pose": 'Butterfly', 'reclined bound angle pose': 'Reclining Butterfly',
+      'seated forward fold': 'Caterpillar', 'seated straddle': 'Dragonfly', 'wide angle seated forward fold': 'Dragonfly',
+      'pigeon pose': 'Sleeping Swan', 'pigeon': 'Sleeping Swan', 'forward fold pigeon': 'Sleeping Swan',
+      'fire log pose': 'Square Pose', 'double pigeon': 'Square Pose', 'extended puppy pose': 'Melting Heart',
+      'puppy pose': 'Melting Heart', 'downward dog': 'Downward-Facing Dog', 'down dog': 'Downward-Facing Dog',
+      'plow pose': 'Plough Pose', 'plow': 'Plough Pose', 'childs pose': "Child's Pose" },
   };
   function knownExercises(activity) {
     const used = state.entries.filter((e) => e.activity === activity && !e.deleted).map((e) => e.exercise);
@@ -82,7 +109,7 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = n;
-      b.addEventListener('click', () => { $('f-exercise').value = n; renderLastTime(); });
+      b.addEventListener('click', () => { $('f-exercise').value = n; if (state.activity === 'Gym') gymDefaults(); renderLastTime(); });
       box.appendChild(b);
     }
   }
@@ -98,8 +125,10 @@
     if (a === 'Gym') {
       const same = list.every((e) => e.reps === list[0].reps && e.weight === list[0].weight);
       const one = (e) => (e.reps != null ? e.reps : '?') + (e.weight ? ' at ' + fmtKg(e.weight) : '');
-      if (same) return (list.length > 1 ? list.length + ' × ' : '') + one(list[0]) + (list.length === 1 && list[0].reps != null ? ' reps' : '');
-      return list.map(one).join(', ');
+      const how = [list[0].equipment, list[0].sides === 'Single' ? 'one side' : ''].filter(Boolean).join(', ').toLowerCase();
+      const tail = how ? ' (' + how + ')' : '';
+      if (same) return (list.length > 1 ? list.length + ' × ' : '') + one(list[0]) + (list.length === 1 && list[0].reps != null ? ' reps' : '') + tail;
+      return list.map(one).join(', ') + tail;
     }
     return list.map((e) => describeOne(e)).join('; ');
   }
@@ -135,7 +164,7 @@
 
   // ---------- activity tabs ----------
   const examples = {
-    Gym: 'Say: "Bench press, 3 sets of 10 at 40 kilos"',
+    Gym: 'Say: "One-arm dumbbell row, 3 sets of 10 at 12 kilos"',
     Pilates: 'Say: "Footwork, 2 red 1 blue, 12 reps, long box"',
     Yoga: 'Say: "Bow pose, score 3, held 20 seconds"',
   };
@@ -189,6 +218,8 @@
   }
   choiceRow('f-score');
   choiceRow('f-side');
+  choiceRow('f-gequip');
+  choiceRow('f-sides');
 
   // ---------- form ----------
   function clearForm() {
@@ -198,6 +229,8 @@
     renderSprings();
     setChoice('f-score', null);
     setChoice('f-side', null);
+    setChoice('f-gequip', null);
+    setChoice('f-sides', null);
     $('said').value = '';
     lastFilled = '';
     $('f-equipment').value = 'Reformer';
@@ -210,13 +243,14 @@
     const a = state.activity;
     const known = knownExercises(a);
     if (a === 'Gym') {
-      const r = P.parseGym(text, known);
+      const r = P.parseGym(text, known, ALIASES.Gym);
       if (r.exercise) $('f-exercise').value = r.exercise;
+      gymDefaults(r.equipment, r.sides);
       $('f-sets').value = r.sets || 1;
       if (r.reps != null) $('f-reps').value = r.reps;
       if (r.weight != null) $('f-weight').value = r.weight;
     } else if (a === 'Pilates') {
-      const r = P.parsePilates(text, known);
+      const r = P.parsePilates(text, known, ALIASES.Pilates);
       if (r.exercise) $('f-exercise').value = r.exercise;
       if (Object.values(r.springs).some((v) => v > 0)) Object.assign(springs, r.springs);
       renderSprings();
@@ -226,7 +260,7 @@
       if (r.handKg != null) $('f-hand').value = r.handKg;
       if (r.ankleKg != null) $('f-ankle').value = r.ankleKg;
     } else {
-      const r = P.parseYoga(text, known);
+      const r = P.parseYoga(text, known, ALIASES.Yoga);
       if (r.exercise) $('f-exercise').value = r.exercise;
       if (r.score) setChoice('f-score', r.score);
       if (r.side) setChoice('f-side', r.side);
@@ -234,6 +268,13 @@
       if (r.props) $('f-props').value = r.props;
     }
     renderLastTime();
+  }
+  // Fill equipment and sides: what you said, else what you used last time, else a guess from the name.
+  function gymDefaults(saidEquip, saidSides) {
+    const ex = $('f-exercise').value.trim();
+    const prev = ex ? pastFor('Gym', ex).filter((e) => e.equipment).pop() : null;
+    setChoice('f-gequip', saidEquip || (prev && prev.equipment) || P.defaultEquipment(ex) || null);
+    setChoice('f-sides', saidSides || (prev && prev.sides) || P.defaultSides(ex));
   }
   const numOrNull = (v) => (v === '' || v == null ? null : Number(v));
 
@@ -250,7 +291,8 @@
       const sets = Math.max(1, Math.min(20, Number($('f-sets').value) || 1));
       const prior = state.entries.filter((e) => !e.deleted && e.date === base.date && e.exercise.toLowerCase() === base.exercise.toLowerCase()).length;
       for (let i = 0; i < sets; i++) {
-        made.push(Object.assign({}, base, { set: prior + i + 1, reps: numOrNull($('f-reps').value), weight: numOrNull($('f-weight').value) }));
+        made.push(Object.assign({}, base, { set: prior + i + 1, reps: numOrNull($('f-reps').value), weight: numOrNull($('f-weight').value),
+          equipment: getChoice('f-gequip') || '', sides: getChoice('f-sides') || 'Both' }));
       }
     } else if (a === 'Pilates') {
       made.push(Object.assign({}, base, { reps: numOrNull($('f-preps').value), springs: Object.assign({}, springs),
@@ -274,15 +316,16 @@
     flush();
   });
   $('f-exercise').addEventListener('input', renderLastTime);
+  $('f-exercise').addEventListener('change', () => { if (state.activity === 'Gym') gymDefaults(); });
   $('said').addEventListener('change', () => { if ($('said').value.trim()) fillForm($('said').value); });
   $('said').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fillForm($('said').value); } });
 
   function logRow(e) {
     return {
       'ID': e.id, 'Date': e.date, 'Time': e.time, 'Activity': e.activity, 'Exercise': e.exercise,
-      'Set': e.set, 'Reps': e.reps, 'Weight (kg)': e.weight, 'Equipment': e.activity === 'Pilates' ? e.equipment : '',
+      'Set': e.set, 'Reps': e.reps, 'Weight (kg)': e.weight, 'Equipment': e.equipment || '',
       'Springs': springText(e.springs), 'Box': e.box, 'Hand weights (kg)': e.handKg, 'Ankle weights (kg)': e.ankleKg,
-      'Side': e.side, 'Form score': e.score, 'Hold (s)': e.holdSec, 'Props': e.props, 'Note': e.note,
+      'Side': e.activity === 'Gym' ? e.sides : e.side, 'Form score': e.score, 'Hold (s)': e.holdSec, 'Props': e.props, 'Note': e.note,
     };
   }
 
@@ -565,7 +608,8 @@
     String(row['Springs'] || '').replace(/(\d+)\s*(yellow|blue|red|green)/g, (_, k, c) => { sp[c] = Number(k); return ''; });
     return { id: String(row['ID']), date: String(row['Date']), time: String(row['Time']), activity: row['Activity'], exercise: String(row['Exercise']),
       set: n(row['Set']), reps: n(row['Reps']), weight: n(row['Weight (kg)']), equipment: row['Equipment'], springs: sp, box: row['Box'],
-      handKg: n(row['Hand weights (kg)']), ankleKg: n(row['Ankle weights (kg)']), side: row['Side'], score: n(row['Form score']),
+      handKg: n(row['Hand weights (kg)']), ankleKg: n(row['Ankle weights (kg)']), side: row['Side'],
+      sides: row['Activity'] === 'Gym' ? row['Side'] || 'Both' : '', score: n(row['Form score']),
       holdSec: n(row['Hold (s)']), props: row['Props'], note: row['Note'] };
   }
   $('btn-export').addEventListener('click', () => {

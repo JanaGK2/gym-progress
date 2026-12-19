@@ -42,7 +42,8 @@
   // What is left after the numbers are taken out is the exercise name.
   function leftoverName(t) {
     return t
-      .replace(/\b(and|at|with|of|for|on|the|reps?|repetitions?|sets?|times|x|kg|using|did|done|i)\b/g, ' ')
+      .replace(/^\s*i\b|\bi (did|done|was)\b/g, ' ')
+      .replace(/\b(and|at|with|of|for|on|the|reps?|repetitions?|sets?|times|x|kg|using|did|done)\b/g, ' ')
       .replace(/[^a-z' -]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -53,20 +54,23 @@
   }
 
   // Pick the closest exercise the person already uses, so "bench" finds "Bench press".
-  function matchExercise(name, known) {
+  // aliases: { "pigeon pose": "Sleeping Swan", ... } lets other names find the display name.
+  const simp = (x) => String(x).toLowerCase().replace(/[-'’()]/g, ' ').replace(/\s+/g, ' ').trim();
+  function matchExercise(name, known, aliases) {
     if (!name) return '';
-    const n = name.toLowerCase().trim();
-    if (!known || !known.length) return titleCase(n);
-    let exact = known.find((k) => k.toLowerCase() === n);
-    if (exact) return exact;
+    const n = simp(name);
+    const cands = (known || []).map((k) => [simp(k), k]);
+    for (const a of Object.keys(aliases || {})) cands.push([simp(a), aliases[a]]);
+    if (!cands.length) return titleCase(n);
+    const exact = cands.find((c) => c[0] === n);
+    if (exact) return exact[1];
     const words = n.split(' ').filter((w) => w.length > 2);
     let best = null;
     let bestScore = 0;
-    for (const k of known) {
-      const kl = k.toLowerCase();
+    for (const [kl, k] of cands) {
       let score = 0;
       if (kl.startsWith(n) || n.startsWith(kl)) score += 3;
-      for (const w of words) if (kl.includes(w)) score += 1;
+      for (const w of words) if (kl.split(' ').some((kw) => kw === w || kw.startsWith(w) || w.startsWith(kw))) score += 1;
       const kw = kl.split(' ').filter((w) => w.length > 2);
       if (score > 0 && kw.length && words.length) score = score / Math.max(kw.length, words.length) + (score >= 3 ? 1 : 0);
       if (score > bestScore) { bestScore = score; best = k; }
@@ -74,7 +78,23 @@
     return bestScore >= 0.6 ? best : titleCase(n);
   }
 
-  function parseGym(text, known) {
+  // Equipment and one side or both, guessed from the exercise name when not said.
+  const EQUIPMENT = ['Barbell', 'Dumbbell', 'Cable', 'Machine', 'Bodyweight'];
+  function defaultEquipment(name) {
+    const n = simp(name);
+    if (/dumbbell|goblet|hammer curl/.test(n)) return 'Dumbbell';
+    if (/barbell|smith/.test(n)) return 'Barbell';
+    if (/cable|pulldown|pushdown|face pull/.test(n)) return 'Cable';
+    if (/machine|leg press|sled|leg extension|leg curl|hack squat|pec deck|adduction|abduction|seated row/.test(n)) return 'Machine';
+    if (/bodyweight|body weight|dips?\b|chin up|pull up|push up|crunch|plank|lunges?$/.test(n)) return 'Bodyweight';
+    if (/^(bench press|squat|deadlift|romanian deadlift|hip thrust|bicep curl|shoulder press)$/.test(n)) return 'Barbell';
+    return '';
+  }
+  function defaultSides(name) {
+    return /one arm|one leg|single|bulgarian|unilateral|lunges?|split squat/.test(simp(name)) ? 'Single' : 'Both';
+  }
+
+  function parseGym(text, known, aliases) {
     const s = { t: normalise(text) };
     const out = { sets: 1, reps: null, weight: null };
     let m;
@@ -91,11 +111,17 @@
     else if ((m = take(s, new RegExp('\\bat ' + NUM)))) out.weight = num(m[1]);
     if (/\bbody ?weight\b/.test(s.t)) { s.t = s.t.replace(/\bbody ?weight\b/, ' '); out.weight = null; }
     if (out.reps == null && (m = take(s, new RegExp('\\b' + NUM + '\\b')))) out.reps = num(m[1]);
-    out.exercise = matchExercise(leftoverName(s.t), known);
+    // equipment and sides stay in the text too, because they are often part of the name
+    const eq = s.t.match(/\b(barbell|dumbbells?|cables?|machine|body ?weight|smith)\b/);
+    out.equipment = eq ? { dumbbells: 'Dumbbell', dumbbell: 'Dumbbell', cables: 'Cable', cable: 'Cable', machine: 'Machine', barbell: 'Barbell', smith: 'Machine' }[eq[1]] || 'Bodyweight' : '';
+    if (/\b(single|1|one)[ -]?(arm|leg|hand|side|sided)\b|\bsingle\b|\bunilateral\b/.test(s.t)) out.sides = 'Single';
+    else if (/\bboth (arms|legs|hands|sides)\b/.test(s.t)) out.sides = 'Both';
+    else out.sides = '';
+    out.exercise = matchExercise(leftoverName(s.t.replace(/\bboth (arms|legs|hands|sides)\b/, ' ')), known, aliases);
     return out;
   }
 
-  function parsePilates(text, known) {
+  function parsePilates(text, known, aliases) {
     const s = { t: normalise(text) };
     const out = { reps: null, springs: { yellow: 0, blue: 0, red: 0, green: 0 }, box: '', handKg: null, ankleKg: null, equipment: '' };
     let m;
@@ -123,12 +149,13 @@
     if (/\breformer\b/.test(s.t)) { out.equipment = 'Reformer'; s.t = s.t.replace(/\breformer\b/, ' '); }
     if (/\bmat\b/.test(s.t)) { out.equipment = out.equipment || 'Mat'; s.t = s.t.replace(/\bmat\b/, ' '); }
     s.t = s.t.replace(/\b(weights?|hand|ankle|good form|form|block)\b/g, ' ');
-    out.exercise = matchExercise(leftoverName(s.t), known);
+    out.exercise = matchExercise(leftoverName(s.t), known, aliases);
     return out;
   }
 
-  function parseYoga(text, known) {
+  function parseYoga(text, known, aliases) {
     const s = { t: normalise(text) };
+    s.t = s.t.replace(/\bwarrior (1|2|3)\b/g, (_, d) => 'warrior ' + ['i', 'ii', 'iii'][d - 1]);
     const out = { side: '', score: null, holdSec: null, props: '' };
     let m;
     if ((m = take(s, /\b(left|right|both)(?: sides?| side)?\b/))) out.side = m[1][0].toUpperCase() + m[1].slice(1);
@@ -145,12 +172,12 @@
     out.props = props.map(titleCase).join(', ');
     if (out.score == null && (m = take(s, /\b([1-5])\b/))) out.score = num(m[1]);
     s.t = s.t.replace(/\b(pose|asana|score|form)\b/g, (w) => (w === 'pose' ? ' pose ' : ' '));
-    let name = leftoverName(s.t);
-    out.exercise = matchExercise(name, known);
+    const name = leftoverName(s.t);
+    out.exercise = matchExercise(name, known, aliases);
     return out;
   }
 
-  const api = { normalise, parseGym, parsePilates, parseYoga, matchExercise, COLOURS };
+  const api = { normalise, parseGym, parsePilates, parseYoga, matchExercise, defaultEquipment, defaultSides, EQUIPMENT, COLOURS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GymParser = api;
 })(typeof window !== 'undefined' ? window : globalThis);

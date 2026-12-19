@@ -80,3 +80,46 @@ test('yoga: bow pose out of 5', () => {
   assert.strictEqual(r.score, 2);
   assert.strictEqual(r.exercise, 'Bow pose');
 });
+
+const gymList = ['Dumbbell Bench Press', 'Incline Dumbbell Bench Press', 'One-Arm Dumbbell Row', 'Sled Leg Press',
+  'Goblet Squat', 'Lat Pulldown', 'Seated Cable Row', 'Triceps Pushdown', 'Dumbbell Bulgarian Split Squat', 'Chin-Ups', 'Bench Press', 'Squat'];
+const gymAliases = { 'leg press': 'Sled Leg Press', 'dumbbell row': 'One-Arm Dumbbell Row', 'tricep pushdown': 'Triceps Pushdown' };
+
+test('gym: equipment and one side from speech', () => {
+  const r = P.parseGym('one arm dumbbell row 3 sets of 10 at 12 kilos', gymList, gymAliases);
+  assert.deepStrictEqual([r.exercise, r.equipment, r.sides, r.sets, r.reps, r.weight], ['One-Arm Dumbbell Row', 'Dumbbell', 'Single', 3, 10, 12]);
+});
+
+test('gym: dumbbell vs barbell bench press', () => {
+  assert.strictEqual(P.parseGym('dumbbell bench press 10 reps 14 kg', gymList).exercise, 'Dumbbell Bench Press');
+  assert.strictEqual(P.parseGym('incline dumbbell bench press 10 reps 12 kg', gymList).exercise, 'Incline Dumbbell Bench Press');
+  assert.strictEqual(P.parseGym('bench press 5 reps 40 kg', gymList).exercise, 'Bench Press');
+});
+
+test('gym: aliases and hyphens', () => {
+  assert.strictEqual(P.parseGym('leg press 3 sets of 12 at 80 kilos', gymList, gymAliases).exercise, 'Sled Leg Press');
+  assert.strictEqual(P.parseGym('tricep pushdown 3x12 20kg', gymList, gymAliases).exercise, 'Triceps Pushdown');
+  assert.strictEqual(P.parseGym('chin ups 3 sets of 6', gymList, gymAliases).exercise, 'Chin-Ups');
+});
+
+test('gym: default equipment and sides from name', () => {
+  assert.strictEqual(P.defaultEquipment('Goblet Squat'), 'Dumbbell');
+  assert.strictEqual(P.defaultEquipment('Lat Pulldown'), 'Cable');
+  assert.strictEqual(P.defaultEquipment('Sled Leg Press'), 'Machine');
+  assert.strictEqual(P.defaultEquipment('Chin-Ups'), 'Bodyweight');
+  assert.strictEqual(P.defaultEquipment('Squat'), 'Barbell');
+  assert.strictEqual(P.defaultSides('Dumbbell Bulgarian Split Squat'), 'Single');
+  assert.strictEqual(P.defaultSides('Goblet Squat'), 'Both');
+});
+
+const yogaList = ['Bow Pose', 'Plough Pose', 'Warrior I', 'Warrior II', 'Warrior III', 'Sleeping Swan', 'Downward-Facing Dog', 'Butterfly'];
+const yogaAliases = { 'pigeon pose': 'Sleeping Swan', pigeon: 'Sleeping Swan', 'downward dog': 'Downward-Facing Dog', 'bound angle pose': 'Butterfly', plow: 'Plough Pose' };
+
+test('yoga: aliases and warrior numbers', () => {
+  assert.strictEqual(P.parseYoga('pigeon left side score 3', yogaList, yogaAliases).exercise, 'Sleeping Swan');
+  assert.strictEqual(P.parseYoga('downward dog 4', yogaList, yogaAliases).exercise, 'Downward-Facing Dog');
+  const w = P.parseYoga('warrior 2 right score 4', yogaList, yogaAliases);
+  assert.deepStrictEqual([w.exercise, w.side, w.score], ['Warrior II', 'Right', 4]);
+  assert.strictEqual(P.parseYoga('plow 3', yogaList, yogaAliases).exercise, 'Plough Pose');
+  assert.strictEqual(P.parseYoga('bound angle pose 2', yogaList, yogaAliases).exercise, 'Butterfly');
+});

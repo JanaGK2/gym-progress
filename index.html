@@ -67,7 +67,24 @@
 
         <div id="last-time" class="last-time" hidden></div>
 
-        <div class="fields" data-for="Gym">
+        <div class="fields wrap gym" data-for="Gym">
+          <div class="full">
+            <div class="label">Equipment</div>
+            <div class="choice-row small-text" id="f-gequip">
+              <button type="button" data-v="Barbell">Barbell</button>
+              <button type="button" data-v="Dumbbell">Dumbbell</button>
+              <button type="button" data-v="Cable">Cable</button>
+              <button type="button" data-v="Machine">Machine</button>
+              <button type="button" data-v="Bodyweight">Body</button>
+            </div>
+          </div>
+          <div class="full">
+            <div class="label">Arms or legs</div>
+            <div class="choice-row two" id="f-sides">
+              <button type="button" data-v="Both">Both together</button>
+              <button type="button" data-v="Single">One side</button>
+            </div>
+          </div>
           <div class="field"><label class="label" for="f-sets">Sets</label><input id="f-sets" type="number" inputmode="numeric" min="1" value="1"></div>
           <div class="field"><label class="label" for="f-reps">Reps</label><input id="f-reps" type="number" inputmode="numeric" min="0"></div>
           <div class="field"><label class="label" for="f-weight">Weight (kg)</label><input id="f-weight" type="number" inputmode="decimal" step="0.25" min="0"></div>

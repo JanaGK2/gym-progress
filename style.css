@@ -87,3 +87,5 @@ details { margin-top: 12px; }
 [hidden] { display: none !important; }
 .chips.quick { margin-top: 8px; }
 .chips.quick button { padding: 6px 10px; font-size: 14px; }
+.fields.wrap.gym .field { flex: 1 1 28%; }
+.choice-row.small-text button { font-size: 14px; padding: 12px 2px; }

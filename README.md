@@ -9,7 +9,7 @@ shows what you did last time so you know what to beat, and saves it to your own 
 
 ## What it does
 
-- **Voice entry for three kinds of training.** Gym: exercise, sets, reps, weight. Pilates: reps with good form,
+- **Voice entry for three kinds of training.** Gym: exercise, equipment (barbell, dumbbell, cable, machine, bodyweight), one side or both, sets, reps, weight. Pilates: reps with good form,
   reformer springs (tapped by colour, yellow to green), box, hand and ankle weights. Yoga: asana, a 1 to 5 form
   score, side, hold time, props.
 - **"Last time" for every exercise**, plus your heaviest weight or best form score, so each session can build on the last.
