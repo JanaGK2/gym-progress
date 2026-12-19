@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f6f5c">
+  <title>Workout log</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Workout log</h1>
+    <button id="btn-history" class="icon-btn" aria-label="History">History</button>
+    <button id="btn-settings" class="icon-btn" aria-label="Settings">Setup</button>
+  </header>
+
+  <main id="view-log">
+    <section id="checkin" class="card checkin" hidden>
+      <h2 id="checkin-title">How do you feel today?</h2>
+      <p id="checkin-sessions" class="muted"></p>
+      <div class="label">Soreness</div>
+      <div class="choice-row" id="ci-soreness">
+        <button data-v="0">0<small>None</small></button>
+        <button data-v="1">1<small>Mild</small></button>
+        <button data-v="2">2<small>Noticeable</small></button>
+        <button data-v="3">3<small>Hard to move</small></button>
+      </div>
+      <div id="ci-where-wrap" hidden>
+        <div class="label">Where</div>
+        <div class="chips" id="ci-where"></div>
+      </div>
+      <div class="label">Any sharp or lasting pain?</div>
+      <div class="choice-row two" id="ci-pain">
+        <button data-v="No">No</button>
+        <button data-v="Yes">Yes</button>
+      </div>
+      <input id="ci-note" type="text" placeholder="Note, e.g. left knee on lunges" hidden>
+      <div class="row-btns">
+        <button id="ci-skip" class="secondary">Not today</button>
+        <button id="ci-save" class="primary">Save check-in</button>
+      </div>
+    </section>
+
+    <div class="tabs" id="activity-tabs" role="tablist">
+      <button data-a="Gym">Gym</button>
+      <button data-a="Pilates">Pilates</button>
+      <button data-a="Yoga">Yoga</button>
+    </div>
+
+    <section class="card">
+      <div class="speak-row">
+        <button id="btn-mic" class="mic" aria-label="Speak">
+          <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12z"/></svg>
+        </button>
+        <textarea id="said" rows="2" placeholder="Tap the mic and say it"></textarea>
+      </div>
+      <p id="example" class="muted small"></p>
+
+      <form id="entry" autocomplete="off">
+        <label class="label" for="f-exercise" id="l-exercise">Exercise</label>
+        <input id="f-exercise" list="known-exercises" type="text" required>
+        <datalist id="known-exercises"></datalist>
+        <div class="chips quick" id="quick-picks"></div>
+
+        <div id="last-time" class="last-time" hidden></div>
+
+        <div class="fields" data-for="Gym">
+          <div class="field"><label class="label" for="f-sets">Sets</label><input id="f-sets" type="number" inputmode="numeric" min="1" value="1"></div>
+          <div class="field"><label class="label" for="f-reps">Reps</label><input id="f-reps" type="number" inputmode="numeric" min="0"></div>
+          <div class="field"><label class="label" for="f-weight">Weight (kg)</label><input id="f-weight" type="number" inputmode="decimal" step="0.25" min="0"></div>
+        </div>
+
+        <div class="fields wrap" data-for="Pilates">
+          <div class="full">
+            <div class="label">Springs <span class="muted">(light to heavy)</span></div>
+            <div class="springs" id="springs"></div>
+          </div>
+          <div class="field"><label class="label" for="f-box">Box</label>
+            <select id="f-box"><option value="">None</option><option>Short box</option><option>Long box</option></select></div>
+          <div class="field"><label class="label" for="f-equipment">Equipment</label>
+            <select id="f-equipment"><option>Reformer</option><option>Mat</option><option>Other</option></select></div>
+          <div class="field"><label class="label" for="f-preps">Reps, good form</label><input id="f-preps" type="number" inputmode="numeric" min="0"></div>
+          <div class="field"><label class="label" for="f-hand">Hand weights (kg)</label><input id="f-hand" type="number" inputmode="decimal" step="0.25" min="0"></div>
+          <div class="field"><label class="label" for="f-ankle">Ankle weights (kg)</label><input id="f-ankle" type="number" inputmode="decimal" step="0.25" min="0"></div>
+        </div>
+
+        <div class="fields wrap" data-for="Yoga">
+          <div class="full">
+            <div class="label">Form score</div>
+            <div class="choice-row five" id="f-score">
+              <button type="button" data-v="1">1<small>Can't yet</small></button>
+              <button type="button" data-v="2">2<small>Lots of help</small></button>
+              <button type="button" data-v="3">3<small>Form off</small></button>
+              <button type="button" data-v="4">4<small>Good, short</small></button>
+              <button type="button" data-v="5">5<small>Full, steady</small></button>
+            </div>
+          </div>
+          <div class="full">
+            <div class="label">Side</div>
+            <div class="choice-row" id="f-side">
+              <button type="button" data-v="">n/a</button>
+              <button type="button" data-v="Left">Left</button>
+              <button type="button" data-v="Right">Right</button>
+              <button type="button" data-v="Both">Both</button>
+            </div>
+          </div>
+          <div class="field"><label class="label" for="f-hold">Hold (seconds)</label><input id="f-hold" type="number" inputmode="numeric" min="0"></div>
+          <div class="field"><label class="label" for="f-props">Props</label><input id="f-props" type="text" placeholder="Block, strap"></div>
+        </div>
+
+        <label class="label" for="f-note">Note</label>
+        <input id="f-note" type="text" placeholder="Optional">
+
+        <button type="submit" class="primary big">Save</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Today</h2>
+      <ul id="today" class="entries"></ul>
+      <p id="today-empty" class="muted">Nothing logged yet today.</p>
+    </section>
+
+    <p id="sync-status" class="sync"></p>
+  </main>
+
+  <main id="view-history" hidden>
+    <section class="card">
+      <h2>History</h2>
+      <input id="hist-filter" type="search" placeholder="Filter by exercise">
+      <div id="history"></div>
+    </section>
+  </main>
+
+  <main id="view-settings" hidden>
+    <section class="card">
+      <h2>Connect your Google Sheet</h2>
+      <p>Do this once. It takes about five minutes, and is easiest on a computer.</p>
+      <ol class="steps">
+        <li>Open <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> to create a new Google Sheet, and name it, for example "Workout log".</li>
+        <li>In the sheet, open <b>Extensions &gt; Apps Script</b>. Delete the sample text there.</li>
+        <li>Copy the script below and paste it in. Your personal secret is already filled in. Press the save icon.
+          <textarea id="script-text" rows="6" readonly></textarea>
+          <button id="btn-copy-script" class="secondary">Copy script</button>
+        </li>
+        <li>Press <b>Deploy &gt; New deployment</b>. Click the gear next to "Select type" and choose <b>Web app</b>. Set "Execute as" to <b>Me</b> and "Who has access" to <b>Anyone</b>. Press <b>Deploy</b>, then allow access when Google asks (choose your account, then Advanced &gt; Go to project).</li>
+        <li>Copy the <b>Web app URL</b> it shows and paste it here:
+          <input id="set-url" type="url" placeholder="https://script.google.com/macros/s/.../exec">
+        </li>
+      </ol>
+      <button id="btn-test" class="primary">Save and test connection</button>
+      <p id="test-result"></p>
+      <details>
+        <summary>Using a second phone or computer?</summary>
+        <p>Enter the same secret and URL there, then press Load history.</p>
+        <label class="label" for="set-secret">Secret</label>
+        <input id="set-secret" type="text">
+      </details>
+    </section>
+    <section class="card">
+      <h2>Your data</h2>
+      <button id="btn-pull" class="secondary">Load history from the Sheet</button>
+      <button id="btn-export" class="secondary">Download a backup (CSV)</button>
+      <p id="data-result" class="muted"></p>
+    </section>
+    <section class="card">
+      <h2>Install on your phone</h2>
+      <p>In Chrome on Android, open the menu (three dots) and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>
+      <button id="btn-install" class="secondary" hidden>Install now</button>
+    </section>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="parser.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

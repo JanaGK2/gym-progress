@@ -1,0 +1,619 @@
+/* Workout log app. Everything is kept on the phone and sent to your Google Sheet. */
+(function () {
+  'use strict';
+  const P = window.GymParser;
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- storage ----------
+  const KEY = 'workoutlog.v1';
+  const state = load();
+  function load() {
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { s = {}; }
+    return Object.assign({ entries: [], checkins: [], queue: [], settings: {}, activity: 'Gym' }, s);
+  }
+  function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+  if (!state.settings.secret) { state.settings.secret = randomId(24); save(); }
+
+  function randomId(n) {
+    const a = new Uint8Array(n || 12);
+    crypto.getRandomValues(a);
+    return Array.from(a, (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
+  }
+
+  // ---------- dates ----------
+  const pad = (n) => String(n).padStart(2, '0');
+  function dayStr(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function today() { return dayStr(new Date()); }
+  function addDays(ds, n) { const d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() + n); return dayStr(d); }
+  function niceDay(ds) {
+    if (ds === today()) return 'Today';
+    if (ds === addDays(today(), -1)) return 'Yesterday';
+    return new Date(ds + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+
+  // ---------- exercises ----------
+  const SEEDS = {
+    Gym: ['Squat', 'Bench press', 'Deadlift', 'Romanian deadlift', 'Hip thrust', 'Lat pulldown', 'Seated row',
+      'Shoulder press', 'Leg press', 'Leg curl', 'Leg extension', 'Bicep curl', 'Tricep pushdown', 'Lunges',
+      'Chest fly', 'Lateral raise', 'Pull up', 'Calf raise', 'Glute kickback', 'Plank'],
+    Pilates: ['Footwork', 'Hundred', 'Leg circles', 'Feet in straps', 'Rowing', 'Long stretch', 'Elephant',
+      'Short spine', 'Teaser', 'Bridging', 'Side splits', 'Arm series', 'Knee stretches', 'Mermaid',
+      'Side leg lifts', 'Swan', 'Roll up', 'Saw', 'Single leg stretch', 'Plank'],
+    Yoga: ['Bow pose', 'Plough pose', 'Pigeon pose', 'Crow pose', 'Wheel pose', 'Camel pose', 'Headstand',
+      'Shoulder stand', 'Downward dog', 'Warrior I', 'Warrior II', 'Warrior III', 'Triangle pose', 'Half moon',
+      'Splits', 'Forward fold', 'Tree pose', 'Dancer pose', 'Side plank', 'Cobra', 'Chaturanga', 'Fish pose',
+      'Boat pose', 'Lotus'],
+  };
+  function knownExercises(activity) {
+    const used = state.entries.filter((e) => e.activity === activity && !e.deleted).map((e) => e.exercise);
+    const seen = new Set();
+    const out = [];
+    for (const n of used.reverse().concat(SEEDS[activity])) {
+      const k = n.toLowerCase();
+      if (!seen.has(k)) { seen.add(k); out.push(n); }
+    }
+    return out;
+  }
+
+  // Your most used exercises first (last 60 days), topped up with common ones.
+  function quickPicks(activity, n) {
+    const since = addDays(today(), -60);
+    const count = {};
+    const name = {};
+    for (const e of state.entries) {
+      if (e.deleted || e.activity !== activity || e.date < since) continue;
+      const k = e.exercise.toLowerCase();
+      count[k] = (count[k] || 0) + (activity === 'Gym' && e.set > 1 ? 0 : 1);
+      name[k] = e.exercise;
+    }
+    const mine = Object.keys(count).sort((a, b) => count[b] - count[a]).map((k) => name[k]);
+    const out = mine.slice(0, n);
+    for (const s of SEEDS[activity]) {
+      if (out.length >= n) break;
+      if (!out.some((o) => o.toLowerCase() === s.toLowerCase())) out.push(s);
+    }
+    return out;
+  }
+  function renderQuickPicks() {
+    const box = $('quick-picks');
+    box.innerHTML = '';
+    for (const n of quickPicks(state.activity, 8)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = n;
+      b.addEventListener('click', () => { $('f-exercise').value = n; renderLastTime(); });
+      box.appendChild(b);
+    }
+  }
+
+  // ---------- describing entries ----------
+  function springText(s) {
+    if (!s) return '';
+    return P.COLOURS.filter((c) => s[c] > 0).map((c) => s[c] + ' ' + c).join(' + ');
+  }
+  function fmtKg(n) { return (Math.round(n * 100) / 100) + ' kg'; }
+  function describeGroup(list) {
+    const a = list[0].activity;
+    if (a === 'Gym') {
+      const same = list.every((e) => e.reps === list[0].reps && e.weight === list[0].weight);
+      const one = (e) => (e.reps != null ? e.reps : '?') + (e.weight ? ' at ' + fmtKg(e.weight) : '');
+      if (same) return (list.length > 1 ? list.length + ' × ' : '') + one(list[0]) + (list.length === 1 && list[0].reps != null ? ' reps' : '');
+      return list.map(one).join(', ');
+    }
+    return list.map((e) => describeOne(e)).join('; ');
+  }
+  function describeOne(e) {
+    const bits = [];
+    if (e.activity === 'Gym') {
+      bits.push((e.reps != null ? e.reps + ' reps' : '') + (e.weight ? ' at ' + fmtKg(e.weight) : ''));
+    } else if (e.activity === 'Pilates') {
+      if (e.reps != null) bits.push(e.reps + ' reps');
+      const sp = springText(e.springs); if (sp) bits.push(sp);
+      if (e.box) bits.push(e.box.toLowerCase());
+      if (e.handKg) bits.push('hands ' + fmtKg(e.handKg));
+      if (e.ankleKg) bits.push('ankles ' + fmtKg(e.ankleKg));
+      if (e.equipment && e.equipment !== 'Reformer') bits.push(e.equipment.toLowerCase());
+    } else {
+      if (e.score) bits.push('form ' + e.score + '/5');
+      if (e.side) bits.push(e.side.toLowerCase());
+      if (e.holdSec) bits.push(e.holdSec + ' s');
+      if (e.props) bits.push(e.props.toLowerCase());
+    }
+    return bits.filter(Boolean).join(' · ') || 'logged';
+  }
+  // Groups the sets of one exercise logged together (same day, same exercise, in a row).
+  function groupByExercise(list) {
+    const groups = [];
+    for (const e of list) {
+      const g = groups[groups.length - 1];
+      if (g && g[0].exercise.toLowerCase() === e.exercise.toLowerCase() && g[0].date === e.date && g[0].activity === e.activity) g.push(e);
+      else groups.push([e]);
+    }
+    return groups;
+  }
+
+  // ---------- activity tabs ----------
+  const examples = {
+    Gym: 'Say: "Bench press, 3 sets of 10 at 40 kilos"',
+    Pilates: 'Say: "Footwork, 2 red 1 blue, 12 reps, long box"',
+    Yoga: 'Say: "Bow pose, score 3, held 20 seconds"',
+  };
+  function setActivity(a) {
+    state.activity = a; save();
+    document.querySelectorAll('#activity-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.a === a));
+    document.querySelectorAll('.fields').forEach((f) => f.classList.toggle('show', f.dataset.for === a));
+    $('l-exercise').textContent = a === 'Yoga' ? 'Asana' : a === 'Pilates' ? 'Exercise or block' : 'Exercise';
+    $('example').textContent = examples[a];
+    $('known-exercises').innerHTML = '';
+    for (const n of knownExercises(a)) { const o = document.createElement('option'); o.value = n; $('known-exercises').appendChild(o); }
+    renderQuickPicks();
+    clearForm();
+  }
+  document.querySelectorAll('#activity-tabs button').forEach((b) => b.addEventListener('click', () => setActivity(b.dataset.a)));
+
+  // ---------- springs ----------
+  const springs = { yellow: 0, blue: 0, red: 0, green: 0 };
+  function renderSprings() {
+    const box = $('springs');
+    box.innerHTML = '';
+    for (const c of P.COLOURS) {
+      const d = document.createElement('div');
+      d.className = 'spring';
+      d.innerHTML = '<div class="swatch" style="background:var(--' + c + ')"></div><div class="name">' + c +
+        '</div><div class="count">' + springs[c] + '</div><div class="ctrl"><button type="button" aria-label="fewer ' + c +
+        '">−</button><button type="button" aria-label="more ' + c + '">+</button></div>';
+      const [minus, plus] = d.querySelectorAll('button');
+      minus.addEventListener('click', () => { springs[c] = Math.max(0, springs[c] - 1); renderSprings(); });
+      plus.addEventListener('click', () => { springs[c] += 1; renderSprings(); });
+      box.appendChild(d);
+    }
+  }
+
+  // ---------- choice rows ----------
+  function choiceRow(id, onPick) {
+    const row = $(id);
+    row.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      const was = b.classList.contains('on');
+      row.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+      if (!was) b.classList.add('on');
+      if (onPick) onPick(was ? null : b.dataset.v);
+    }));
+  }
+  function setChoice(id, v) {
+    $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('on', v != null && b.dataset.v === String(v)));
+  }
+  function getChoice(id) {
+    const b = $(id).querySelector('button.on');
+    return b ? b.dataset.v : null;
+  }
+  choiceRow('f-score');
+  choiceRow('f-side');
+
+  // ---------- form ----------
+  function clearForm() {
+    $('entry').reset();
+    $('f-sets').value = 1;
+    for (const c of P.COLOURS) springs[c] = 0;
+    renderSprings();
+    setChoice('f-score', null);
+    setChoice('f-side', null);
+    $('said').value = '';
+    lastFilled = '';
+    $('f-equipment').value = 'Reformer';
+    renderLastTime();
+  }
+  let lastFilled = '';
+  function fillForm(text) {
+    if (text.trim() === lastFilled) return;
+    lastFilled = text.trim();
+    const a = state.activity;
+    const known = knownExercises(a);
+    if (a === 'Gym') {
+      const r = P.parseGym(text, known);
+      if (r.exercise) $('f-exercise').value = r.exercise;
+      $('f-sets').value = r.sets || 1;
+      if (r.reps != null) $('f-reps').value = r.reps;
+      if (r.weight != null) $('f-weight').value = r.weight;
+    } else if (a === 'Pilates') {
+      const r = P.parsePilates(text, known);
+      if (r.exercise) $('f-exercise').value = r.exercise;
+      if (Object.values(r.springs).some((v) => v > 0)) Object.assign(springs, r.springs);
+      renderSprings();
+      if (r.box) $('f-box').value = r.box;
+      if (r.equipment) $('f-equipment').value = r.equipment;
+      if (r.reps != null) $('f-preps').value = r.reps;
+      if (r.handKg != null) $('f-hand').value = r.handKg;
+      if (r.ankleKg != null) $('f-ankle').value = r.ankleKg;
+    } else {
+      const r = P.parseYoga(text, known);
+      if (r.exercise) $('f-exercise').value = r.exercise;
+      if (r.score) setChoice('f-score', r.score);
+      if (r.side) setChoice('f-side', r.side);
+      if (r.holdSec != null) $('f-hold').value = r.holdSec;
+      if (r.props) $('f-props').value = r.props;
+    }
+    renderLastTime();
+  }
+  const numOrNull = (v) => (v === '' || v == null ? null : Number(v));
+
+  $('entry').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const a = state.activity;
+    const exercise = $('f-exercise').value.trim();
+    if (!exercise) { toast('Add the exercise name first'); return; }
+    const now = new Date();
+    const base = { activity: a, exercise: exercise[0].toUpperCase() + exercise.slice(1), date: dayStr(now),
+      time: pad(now.getHours()) + ':' + pad(now.getMinutes()), note: $('f-note').value.trim() };
+    const made = [];
+    if (a === 'Gym') {
+      const sets = Math.max(1, Math.min(20, Number($('f-sets').value) || 1));
+      const prior = state.entries.filter((e) => !e.deleted && e.date === base.date && e.exercise.toLowerCase() === base.exercise.toLowerCase()).length;
+      for (let i = 0; i < sets; i++) {
+        made.push(Object.assign({}, base, { set: prior + i + 1, reps: numOrNull($('f-reps').value), weight: numOrNull($('f-weight').value) }));
+      }
+    } else if (a === 'Pilates') {
+      made.push(Object.assign({}, base, { reps: numOrNull($('f-preps').value), springs: Object.assign({}, springs),
+        box: $('f-box').value, equipment: $('f-equipment').value, handKg: numOrNull($('f-hand').value), ankleKg: numOrNull($('f-ankle').value) }));
+    } else {
+      made.push(Object.assign({}, base, { score: numOrNull(getChoice('f-score')), side: getChoice('f-side') || '',
+        holdSec: numOrNull($('f-hold').value), props: $('f-props').value.trim() }));
+    }
+    for (const e of made) {
+      e.id = randomId(10);
+      e.ts = Date.now();
+      state.entries.push(e);
+      queueOp({ action: 'append', tab: 'Log', row: logRow(e) });
+    }
+    save();
+    toast('Saved: ' + base.exercise + ', ' + describeGroup(made));
+    clearForm();
+    setActivity(a);
+    renderToday();
+    renderCheckin();
+    flush();
+  });
+  $('f-exercise').addEventListener('input', renderLastTime);
+  $('said').addEventListener('change', () => { if ($('said').value.trim()) fillForm($('said').value); });
+  $('said').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fillForm($('said').value); } });
+
+  function logRow(e) {
+    return {
+      'ID': e.id, 'Date': e.date, 'Time': e.time, 'Activity': e.activity, 'Exercise': e.exercise,
+      'Set': e.set, 'Reps': e.reps, 'Weight (kg)': e.weight, 'Equipment': e.activity === 'Pilates' ? e.equipment : '',
+      'Springs': springText(e.springs), 'Box': e.box, 'Hand weights (kg)': e.handKg, 'Ankle weights (kg)': e.ankleKg,
+      'Side': e.side, 'Form score': e.score, 'Hold (s)': e.holdSec, 'Props': e.props, 'Note': e.note,
+    };
+  }
+
+  // ---------- last time ----------
+  function pastFor(activity, exercise, beforeDate) {
+    const n = exercise.trim().toLowerCase();
+    return state.entries.filter((e) => !e.deleted && e.activity === activity && e.exercise.toLowerCase() === n && (!beforeDate || e.date < beforeDate));
+  }
+  function painAfter(dateStr) {
+    return state.checkins.find((c) => !c.skipped && c.pain === 'Yes' && c.date > dateStr && c.date <= addDays(dateStr, 2));
+  }
+  function renderLastTime() {
+    const box = $('last-time');
+    const ex = $('f-exercise').value.trim();
+    if (!ex) { box.hidden = true; return; }
+    const past = pastFor(state.activity, ex, today());
+    if (!past.length) { box.hidden = true; return; }
+    const lastDate = past.reduce((m, e) => (e.date > m ? e.date : m), '');
+    const last = past.filter((e) => e.date === lastDate);
+    let html = '<div class="head">Last time, ' + esc(niceDay(lastDate)) + '</div><div class="main">' + esc(describeGroup(last)) + '</div>';
+    if (state.activity === 'Gym') {
+      const best = Math.max.apply(null, past.map((e) => e.weight || 0));
+      if (best > 0) html += '<div class="head">Heaviest ever: ' + esc(fmtKg(best)) + '</div>';
+    }
+    if (state.activity === 'Yoga') {
+      const best = Math.max.apply(null, past.map((e) => e.score || 0));
+      if (best > 0) html += '<div class="head">Best form score: ' + best + '/5</div>';
+    }
+    const pain = painAfter(lastDate);
+    if (pain) html += '<div class="pain">Pain noted after that session' + (pain.note ? ': ' + esc(pain.note) : '') + '</div>';
+    const nSess = new Set(past.map((e) => e.date)).size;
+    html += '<button type="button" id="btn-ex-history">' + (nSess === 1 ? 'See that session' : 'See all ' + nSess + ' sessions') + '</button>';
+    box.innerHTML = html;
+    box.hidden = false;
+    $('btn-ex-history').addEventListener('click', () => { show('history'); $('hist-filter').value = ex; renderHistory(); });
+  }
+
+  // ---------- today ----------
+  function renderToday() {
+    const list = state.entries.filter((e) => !e.deleted && e.date === today());
+    $('today').innerHTML = '';
+    $('today-empty').hidden = list.length > 0;
+    for (const g of groupByExercise(list).reverse()) {
+      const li = document.createElement('li');
+      li.innerHTML = '<div class="what"><b>' + esc(g[0].exercise) + '</b>' + esc(describeGroup(g)) +
+        ' <span class="tag">' + esc(g[0].activity) + ' · ' + esc(g[0].time) + '</span></div><button class="del" aria-label="Delete">×</button>';
+      li.querySelector('.del').addEventListener('click', () => {
+        const label = g.length > 1 ? 'the last set of ' + g[0].exercise : g[0].exercise;
+        const e = g[g.length - 1];
+        e.deleted = true;
+        queueOp({ action: 'delete', tab: 'Log', id: e.id });
+        save(); renderToday(); renderLastTime(); flush();
+        toast('Deleted ' + label);
+      });
+      $('today').appendChild(li);
+    }
+  }
+
+  // ---------- history ----------
+  function renderHistory() {
+    const f = $('hist-filter').value.trim().toLowerCase();
+    const list = state.entries.filter((e) => !e.deleted && (!f || e.exercise.toLowerCase().includes(f)))
+      .sort((a, b) => (a.date + a.time < b.date + b.time ? 1 : -1)).slice(0, 400);
+    const box = $('history');
+    box.innerHTML = list.length ? '' : '<p class="muted">Nothing logged yet.</p>';
+    const byDay = {};
+    for (const e of list) (byDay[e.date] = byDay[e.date] || []).push(e);
+    for (const d of Object.keys(byDay)) {
+      const sec = document.createElement('div');
+      sec.className = 'day';
+      sec.innerHTML = '<h3>' + esc(niceDay(d)) + '</h3>';
+      const ul = document.createElement('ul');
+      ul.className = 'entries';
+      for (const g of groupByExercise(byDay[d].slice().reverse()).reverse()) {
+        const li = document.createElement('li');
+        li.innerHTML = '<div class="what"><b>' + esc(g[0].exercise) + '</b>' + esc(describeGroup(g)) + ' <span class="tag">' + esc(g[0].activity) + '</span></div>';
+        ul.appendChild(li);
+      }
+      sec.appendChild(ul);
+      const ci = state.checkins.find((c) => c.date === d && !c.skipped);
+      if (ci) {
+        const p = document.createElement('p');
+        p.className = 'muted small';
+        p.textContent = 'Check-in: soreness ' + ci.soreness + '/3' + (ci.where ? ' (' + ci.where + ')' : '') + (ci.pain === 'Yes' ? ', pain' + (ci.note ? ': ' + ci.note : '') : '');
+        sec.appendChild(p);
+      }
+      box.appendChild(sec);
+    }
+  }
+  $('hist-filter').addEventListener('input', renderHistory);
+
+  // ---------- soreness check-in ----------
+  const AREAS = ['Legs', 'Glutes', 'Hamstrings', 'Core', 'Back', 'Chest', 'Shoulders', 'Arms', 'Neck', 'Hips', 'Knees', 'Wrists'];
+  const ci = { soreness: null, where: new Set(), pain: null };
+  function pendingCheckin() {
+    const d = today();
+    if (state.checkins.some((c) => c.date === d)) return null;
+    const recent = state.entries.filter((e) => !e.deleted && (e.date === addDays(d, -1) || e.date === addDays(d, -2)));
+    if (!recent.length) return null;
+    const sessions = [];
+    for (const e of recent) {
+      const label = niceDay(e.date) + ' ' + e.activity.toLowerCase();
+      if (!sessions.includes(label)) sessions.push(label);
+    }
+    return sessions;
+  }
+  function renderCheckin() {
+    const sessions = pendingCheckin();
+    $('checkin').hidden = !sessions;
+    if (!sessions) return;
+    $('checkin-sessions').textContent = 'After: ' + sessions.join(', ');
+    const w = $('ci-where');
+    if (!w.children.length) {
+      for (const a of AREAS) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = a;
+        b.addEventListener('click', () => { if (ci.where.has(a)) ci.where.delete(a); else ci.where.add(a); b.classList.toggle('on'); });
+        w.appendChild(b);
+      }
+    }
+  }
+  choiceRow('ci-soreness', (v) => { ci.soreness = v; $('ci-where-wrap').hidden = !(v && v !== '0'); });
+  choiceRow('ci-pain', (v) => { ci.pain = v; $('ci-note').hidden = v !== 'Yes'; if (v === 'Yes') $('ci-where-wrap').hidden = false; });
+  function finishCheckin(skipped) {
+    const sessions = pendingCheckin() || [];
+    if (!skipped && ci.soreness == null) { toast('Pick a soreness level, or press Not today'); return; }
+    const c = { id: randomId(10), date: today(), sessions: sessions.join(', '), skipped: !!skipped };
+    if (!skipped) {
+      Object.assign(c, { soreness: Number(ci.soreness), where: Array.from(ci.where).join(', '), pain: ci.pain || 'No', note: $('ci-note').value.trim() });
+      queueOp({ action: 'append', tab: 'Check-ins', row: { 'ID': c.id, 'Date': c.date, 'Sessions': c.sessions,
+        'Soreness (0-3)': c.soreness, 'Where': c.where, 'Pain': c.pain, 'Note': c.note } });
+    }
+    state.checkins.push(c);
+    save();
+    $('checkin').hidden = true;
+    toast(skipped ? 'Skipped for today' : 'Check-in saved');
+    flush();
+  }
+  $('ci-save').addEventListener('click', () => finishCheckin(false));
+  $('ci-skip').addEventListener('click', () => finishCheckin(true));
+
+  // ---------- voice ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  if (!SR) {
+    $('btn-mic').hidden = true;
+    $('said').placeholder = 'Type, or tap the mic on your keyboard and speak';
+  }
+  $('btn-mic').addEventListener('click', () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR();
+    rec.lang = (navigator.language || 'en-GB').startsWith('en') ? navigator.language : 'en-GB';
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    $('btn-mic').classList.add('listening');
+    let finalText = '';
+    rec.onresult = (ev) => {
+      let interim = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript + ' ';
+        else interim += ev.results[i][0].transcript;
+      }
+      $('said').value = (finalText + interim).trim();
+    };
+    rec.onerror = (ev) => {
+      if (ev.error === 'not-allowed') toast('Allow the microphone for this app in Chrome settings');
+      else if (ev.error !== 'no-speech' && ev.error !== 'aborted') toast('Voice did not work: ' + ev.error);
+    };
+    rec.onend = () => {
+      $('btn-mic').classList.remove('listening');
+      rec = null;
+      if ($('said').value.trim()) fillForm($('said').value);
+    };
+    rec.start();
+  });
+
+  // ---------- sync to Google Sheet ----------
+  function queueOp(op) { op.opId = randomId(8); state.queue.push(op); }
+  let flushing = false;
+  async function flush() {
+    renderSync();
+    if (flushing || !state.queue.length || !state.settings.url || !navigator.onLine) return;
+    flushing = true;
+    try {
+      const ops = state.queue.slice(0, 50);
+      const res = await fetch(state.settings.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ secret: state.settings.secret, ops: ops }) });
+      const out = await res.json();
+      if (!out.ok) throw new Error(out.error || 'sheet error');
+      const done = new Set(out.done || []);
+      state.queue = state.queue.filter((o) => !done.has(o.opId));
+      state.lastSync = Date.now();
+      state.syncError = '';
+      save();
+    } catch (e) {
+      state.syncError = String(e.message || e);
+      save();
+    } finally {
+      flushing = false;
+      renderSync();
+    }
+    if (state.queue.length && !state.syncError) flush();
+  }
+  function renderSync() {
+    const el = $('sync-status');
+    el.classList.remove('warn');
+    if (!state.settings.url) { el.textContent = 'Not connected to your Google Sheet yet. Entries are kept on this phone. Tap Setup.'; el.classList.add('warn'); return; }
+    const n = state.queue.length;
+    if (!n) { el.textContent = 'All saved to your Google Sheet.'; return; }
+    el.textContent = n + ' waiting to send to your Sheet' + (navigator.onLine ? (state.syncError ? ' (will retry: ' + state.syncError + ')' : '…') : ' when you are back online.');
+    if (state.syncError) el.classList.add('warn');
+  }
+  window.addEventListener('online', flush);
+  setInterval(() => { if (state.queue.length) { state.syncError = ''; flush(); } }, 30000);
+
+  // ---------- setup screen ----------
+  async function renderSettings() {
+    $('set-url').value = state.settings.url || '';
+    $('set-secret').value = state.settings.secret;
+    try {
+      const txt = await (await fetch('apps-script/Code.gs')).text();
+      $('script-text').value = txt.replace('__SECRET__', state.settings.secret);
+    } catch (e) {
+      $('script-text').value = 'Could not load the script. Check your connection and open Setup again.';
+    }
+  }
+  $('set-secret').addEventListener('change', () => {
+    const v = $('set-secret').value.trim();
+    if (v.length >= 12) { state.settings.secret = v; save(); renderSettings(); }
+  });
+  $('btn-copy-script').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('script-text').value); toast('Script copied'); }
+    catch (e) { $('script-text').select(); document.execCommand('copy'); toast('Script copied'); }
+  });
+  $('btn-test').addEventListener('click', async () => {
+    const url = $('set-url').value.trim();
+    const out = $('test-result');
+    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { out.textContent = 'That doesn\'t look like a web app URL. It starts with https://script.google.com/macros/s/'; return; }
+    out.textContent = 'Testing…';
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ secret: state.settings.secret, action: 'ping' }) });
+      const r = await res.json();
+      if (!r.ok) throw new Error(r.error === 'wrong secret' ? 'The secret in the script doesn\'t match. Copy the script again and redeploy.' : r.error);
+      state.settings.url = url; state.syncError = ''; save();
+      out.textContent = 'Connected. Your Sheet now has Log, Check-ins and Exercises tabs.';
+      flush();
+    } catch (e) {
+      out.textContent = 'Could not connect: ' + (e.message || e) + '. Check "Who has access" is set to Anyone.';
+    }
+  });
+  $('btn-pull').addEventListener('click', async () => {
+    const out = $('data-result');
+    if (!state.settings.url) { out.textContent = 'Connect your Sheet first.'; return; }
+    out.textContent = 'Loading…';
+    try {
+      const r = await (await fetch(state.settings.url + '?secret=' + encodeURIComponent(state.settings.secret))).json();
+      if (!r.ok) throw new Error(r.error);
+      const have = new Set(state.entries.map((e) => e.id));
+      let added = 0;
+      for (const row of r.data['Log']) {
+        if (have.has(String(row['ID']))) continue;
+        state.entries.push(fromLogRow(row)); added++;
+      }
+      const haveC = new Set(state.checkins.map((c) => c.id));
+      for (const row of r.data['Check-ins']) {
+        if (haveC.has(String(row['ID']))) continue;
+        state.checkins.push({ id: String(row['ID']), date: String(row['Date']), sessions: row['Sessions'], soreness: Number(row['Soreness (0-3)']),
+          where: row['Where'], pain: row['Pain'], note: row['Note'] });
+      }
+      state.entries.sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
+      save();
+      out.textContent = 'Loaded ' + added + ' new entries from your Sheet.';
+      renderToday();
+    } catch (e) { out.textContent = 'Could not load: ' + (e.message || e); }
+  });
+  function fromLogRow(row) {
+    const n = (v) => (v === '' || v == null ? null : Number(v));
+    const sp = { yellow: 0, blue: 0, red: 0, green: 0 };
+    String(row['Springs'] || '').replace(/(\d+)\s*(yellow|blue|red|green)/g, (_, k, c) => { sp[c] = Number(k); return ''; });
+    return { id: String(row['ID']), date: String(row['Date']), time: String(row['Time']), activity: row['Activity'], exercise: String(row['Exercise']),
+      set: n(row['Set']), reps: n(row['Reps']), weight: n(row['Weight (kg)']), equipment: row['Equipment'], springs: sp, box: row['Box'],
+      handKg: n(row['Hand weights (kg)']), ankleKg: n(row['Ankle weights (kg)']), side: row['Side'], score: n(row['Form score']),
+      holdSec: n(row['Hold (s)']), props: row['Props'], note: row['Note'] };
+  }
+  $('btn-export').addEventListener('click', () => {
+    const rows = state.entries.filter((e) => !e.deleted).map(logRow);
+    const head = Object.keys(logRow({ springs: {} }));
+    const csv = [head].concat(rows.map((r) => head.map((h) => r[h]))).map((r) => r.map((v) => {
+      const s = v == null ? '' : String(v);
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'workout-log-' + today() + '.csv';
+    a.click();
+  });
+
+  // ---------- install ----------
+  let installEvent = null;
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; $('btn-install').hidden = false; });
+  $('btn-install').addEventListener('click', async () => { if (installEvent) { installEvent.prompt(); installEvent = null; $('btn-install').hidden = true; } });
+
+  // ---------- views ----------
+  function show(view) {
+    for (const v of ['log', 'history', 'settings']) $('view-' + v).hidden = v !== view;
+    if (view === 'history') renderHistory();
+    if (view === 'settings') renderSettings();
+    if (view === 'log') { renderToday(); renderCheckin(); renderLastTime(); }
+    $('btn-history').textContent = view === 'history' ? 'Back' : 'History';
+    $('btn-settings').textContent = view === 'settings' ? 'Back' : 'Setup';
+    window.scrollTo(0, 0);
+  }
+  $('btn-history').addEventListener('click', () => show($('view-history').hidden ? 'history' : 'log'));
+  $('btn-settings').addEventListener('click', () => show($('view-settings').hidden ? 'settings' : 'log'));
+
+  // ---------- helpers ----------
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  // ---------- start ----------
+  setActivity(state.activity || 'Gym');
+  show('log');
+  flush();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderCheckin(); renderToday(); flush(); } });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+})();
