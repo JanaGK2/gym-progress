@@ -474,31 +474,63 @@
     $('btn-mic').hidden = true;
     $('said').placeholder = 'Type, or tap the mic on your keyboard and speak';
   }
-  $('btn-mic').addEventListener('click', () => {
-    if (rec) { rec.stop(); return; }
-    rec = new SR();
-    rec.lang = (navigator.language || 'en-GB').startsWith('en') ? navigator.language : 'en-GB';
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-    $('btn-mic').classList.add('listening');
-    let finalText = '';
-    rec.onresult = (ev) => {
+  // Android stops listening at the first short pause, so we quietly start again
+  // until you tap the mic or stay silent for a few seconds.
+  let session = null;
+  const KEEP_LISTENING_MS = 4000;
+  const MAX_SESSION_MS = 45000;
+  function listenOnce() {
+    const r = new SR();
+    rec = r;
+    r.lang = (navigator.language || 'en-GB').startsWith('en') ? navigator.language : 'en-GB';
+    r.interimResults = true;
+    r.continuous = false;
+    r.maxAlternatives = 1;
+    let finalPart = '';
+    r.onresult = (ev) => {
       let interim = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        if (ev.results[i].isFinal) finalText += ev.results[i][0].transcript + ' ';
+      finalPart = '';
+      for (let i = 0; i < ev.results.length; i++) {
+        if (ev.results[i].isFinal) finalPart += ev.results[i][0].transcript + ' ';
         else interim += ev.results[i][0].transcript;
       }
-      $('said').value = (finalText + interim).trim();
+      session.lastHeard = Date.now();
+      $('said').value = (session.text + ' ' + finalPart + interim).replace(/\s+/g, ' ').trim();
     };
-    rec.onerror = (ev) => {
-      if (ev.error === 'not-allowed') toast('Allow the microphone for this app in Chrome settings');
-      else if (ev.error !== 'no-speech' && ev.error !== 'aborted') toast('Voice did not work: ' + ev.error);
+    r.onerror = (ev) => {
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { session.stopped = true; toast('Allow the microphone for this app in Chrome settings'); }
+      else if (ev.error === 'network') { session.stopped = true; toast('Voice needs an internet connection. You can type instead.'); }
     };
-    rec.onend = () => {
-      $('btn-mic').classList.remove('listening');
-      rec = null;
-      if ($('said').value.trim()) fillForm($('said').value);
+    r.onend = () => {
+      if (!session) return;
+      session.text = (session.text + ' ' + finalPart).replace(/\s+/g, ' ').trim();
+      $('said').value = session.text;
+      const now = Date.now();
+      if (!session.stopped && now - session.lastHeard < KEEP_LISTENING_MS && now - session.started < MAX_SESSION_MS && session.restarts < 20) {
+        session.restarts += 1;
+        setTimeout(() => {
+          if (!session || session.stopped) { finishListening(); return; }
+          try { listenOnce(); rec.start(); } catch (e) { finishListening(); }
+        }, 150);
+        return;
+      }
+      finishListening();
     };
+  }
+  function finishListening() {
+    $('btn-mic').classList.remove('listening');
+    $('example').textContent = examples[state.activity];
+    rec = null;
+    session = null;
+    if ($('said').value.trim()) fillForm($('said').value);
+  }
+  $('btn-mic').addEventListener('click', () => {
+    if (session) { session.stopped = true; if (rec) rec.stop(); return; }
+    // Tapping again before saving adds to what you already said.
+    session = { text: $('said').value.trim(), started: Date.now(), lastHeard: Date.now(), stopped: false, restarts: 0 };
+    $('btn-mic').classList.add('listening');
+    $('example').textContent = 'Listening. Say it all, pauses are fine. Tap the mic when you are done.';
+    listenOnce();
     rec.start();
   });
 
