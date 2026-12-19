@@ -1,10 +1,55 @@
-# Workout log
+# Workout log: a voice-first gym, pilates and yoga tracker
 
-A small phone app for logging gym, pilates and yoga sessions by voice, and seeing what you did last time.
-Entries are kept on the phone and sent to your own Google Sheet through a small Google Apps Script
-(`apps-script/Code.gs`). No workout data is stored in this repository.
+**Live app: https://janagk2.github.io/gym-progress/** (open it in Chrome on Android, then menu > *Add to Home screen*)
 
-- Open the app, tap **Setup** and follow the steps to connect your Sheet.
-- On Android Chrome: menu > **Add to Home screen**.
+Say what you just did, for example *"Bench press, 3 sets of 10 at 40 kilos"*, and the app fills in the entry,
+shows what you did last time so you know what to beat, and saves it to your own Google Sheet.
 
-Parser tests: `node --test tests/parser.test.js`
+![Gym, pilates, yoga and soreness check-in screens](docs/screenshots.png)
+
+## What it does
+
+- **Voice entry for three kinds of training.** Gym: exercise, sets, reps, weight. Pilates: reps with good form,
+  reformer springs (tapped by colour, yellow to green), box, hand and ankle weights. Yoga: asana, a 1 to 5 form
+  score, side, hold time, props.
+- **"Last time" for every exercise**, plus your heaviest weight or best form score, so each session can build on the last.
+- **Quick-pick buttons** for your most used exercises in the last 60 days, topped up with common ones.
+- **Daily soreness and pain check-in** on the two days after training. Any pain is flagged next to that
+  session's exercises the next time you log them.
+- **History** by day, filterable by exercise.
+- **Works with weak gym Wi-Fi.** Entries are saved on the phone first and sent to the Sheet when you're online.
+- **Your data stays yours.** Each entry is one row in a Google Sheet in your own Drive (tabs: Log, Check-ins,
+  Exercises). You can also download a CSV backup at any time.
+
+**Not there yet:** progress charts and nudges for when to add weight or reps. That's the next step. Today the
+app records progress in detail. The trends you can chart from the Sheet.
+
+## How it works (and what is not AI)
+
+The app was written with Claude, but it doesn't use an AI model while it runs:
+
+- **Speech to text** is your browser's built-in speech recognition (Chrome on Android uses Google's speech
+  service). Typing, or the microphone on your keyboard, works too.
+- **Turning words into fields** is a small rule-based parser (`parser.js`), so the same sentence always gives
+  the same result. There are no API costs or accounts, and your training data is never sent to an AI model.
+- **Saving** goes to a Google Apps Script (`apps-script/Code.gs`) that runs in your own Google account and adds
+  rows to your Sheet. A secret key that lives on your phone protects it.
+
+The app itself is plain HTML, CSS and JavaScript with no build step, served by GitHub Pages and installable as
+an app (it has a manifest and an offline service worker).
+
+## Setting it up
+
+1. Open the live app and tap **Setup**. The steps are shown in the app: create a Google Sheet, paste the script
+   (your secret is already filled in), deploy it as a web app, and paste the URL back. It takes about five minutes.
+2. Google will warn that it "hasn't verified this app". That's expected, because the script is your own and
+   only touches your own spreadsheets. Choose *Go to … (unsafe)* and *Allow*.
+
+This setup is the main hurdle for non-technical users. It works well for personal use at zero cost. A
+mainstream version would need a "Sign in with Google" flow instead.
+
+## Development
+
+- No dependencies. Serve the folder (e.g. `python3 -m http.server`) and open it.
+- Parser tests: `node --test tests/parser.test.js`
+- When you change app files, bump `VERSION` in `sw.js` so installed copies update.

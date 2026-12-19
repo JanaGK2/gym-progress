@@ -611,6 +611,7 @@
   }
 
   // ---------- start ----------
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   setActivity(state.activity || 'Gym');
   show('log');
   flush();
