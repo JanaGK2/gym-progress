@@ -111,7 +111,10 @@ details { margin-top: 12px; }
 .bar { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 4px 0; }
 .bar .n { flex: 0 0 96px; }
 .bar .track { flex: 1; height: 10px; background: var(--bg); border-radius: 5px; overflow: hidden; border: 1px solid var(--line); }
-.bar .fill { height: 100%; background: var(--accent); }
+.bar .fill { display: block; height: 100%; background: var(--accent); }
 .bar .fill.low { background: #e8cf7a; }
 .bar .fill.high { background: #e49b5c; }
 .bar .v { flex: 0 0 30px; text-align: right; color: var(--muted); }
+.legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); margin: 0 4px 0 8px; vertical-align: middle; }
+.legend .dot.low { background: #e8cf7a; margin-left: 0; }
+.legend .dot.high { background: #e49b5c; }
