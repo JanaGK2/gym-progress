@@ -56,16 +56,22 @@
   // Pick the closest exercise the person already uses, so "bench" finds "Bench press".
   // aliases: { "pigeon pose": "Sleeping Swan", ... } lets other names find the display name.
   const simp = (x) => String(x).toLowerCase().replace(/[-'’()]/g, ' ').replace(/\s+/g, ' ').trim();
-  function matchExercise(name, known, aliases) {
-    if (!name) return '';
+  function matchExercise(name, known, aliases) { return matchDetail(name, known, aliases).name; }
+  // Words that are fine to hear alongside a name and are not worth a note.
+  const QUIET = new Set(['barbell', 'dumbbell', 'dumbbells', 'cable', 'cables', 'machine', 'bodyweight', 'body', 'weight', 'weights',
+    'single', 'one', 'arm', 'arms', 'leg', 'legs', 'side', 'sides', 'both', 'hand', 'hands', 'left', 'right', 'pose', 'asana',
+    'kilo', 'kilos', 'please', 'okay', 'next', 'then', 'now', 'today', 'just', 'also', 'sided', 'smith', 'reformer', 'mat']);
+  function matchDetail(name, known, aliases) {
+    if (!name) return { name: '', extra: '' };
     const n = simp(name);
     const cands = (known || []).map((k) => [simp(k), k]);
     for (const a of Object.keys(aliases || {})) cands.push([simp(a), aliases[a]]);
-    if (!cands.length) return titleCase(n);
+    if (!cands.length) return { name: titleCase(n), extra: '' };
     const exact = cands.find((c) => c[0] === n);
-    if (exact) return exact[1];
+    if (exact) return { name: exact[1], extra: '' };
     const words = n.split(' ').filter((w) => w.length > 2);
     let best = null;
+    let bestKey = '';
     let bestScore = 0;
     for (const [kl, k] of cands) {
       let score = 0;
@@ -73,9 +79,34 @@
       for (const w of words) if (kl.split(' ').some((kw) => kw === w || kw.startsWith(w) || w.startsWith(kw))) score += 1;
       const kw = kl.split(' ').filter((w) => w.length > 2);
       if (score > 0 && kw.length && words.length) score = score / Math.max(kw.length, words.length) + (score >= 3 ? 1 : 0);
-      if (score > bestScore) { bestScore = score; best = k; }
+      if (score > bestScore) { bestScore = score; best = k; bestKey = kl; }
     }
-    return bestScore >= 0.6 ? best : titleCase(n);
+    if (bestScore < 0.6) return { name: titleCase(n), extra: '' };
+    const kws = bestKey.split(' ').concat(simp(best).split(' '));
+    const extra = n.split(' ').filter((w) => w.length > 2 && !QUIET.has(w) &&
+      !kws.some((kw) => kw === w || kw.startsWith(w) || w.startsWith(kw))).join(' ');
+    return { name: best, extra: extra };
+  }
+
+  // Anything said after "note", or from a word like "felt" or "heavy" on, is kept as a note.
+  const NOTE_WORD = /\b(notes?|comments?)\b[:,.]?\s*/i;
+  const NOTE_START = /\b(felt|feel|feels|feeling|it was|but|because|struggled|struggling|failed|failure|pain|painful|sore|hurts?|tired|wobbly|shaky|easy|easier|hard|harder|heavy|heavier|lighter|next time|need to|should)\b/i;
+  function splitNote(text) {
+    const raw = String(text || '');
+    let cut = -1;
+    let noteFrom = -1;
+    const a = raw.match(NOTE_WORD);
+    if (a) { cut = a.index; noteFrom = a.index + a[0].length; }
+    const b = raw.match(NOTE_START);
+    if (b && (cut < 0 || b.index < cut)) { cut = b.index; noteFrom = b.index; }
+    if (cut < 0) return { main: raw, note: '' };
+    const note = raw.slice(noteFrom).replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, '').replace(/^(but|and|so|because)\s+/i, '');
+    return { main: raw.slice(0, cut), note: note };
+  }
+  function joinNote(a, b) {
+    const parts = [a, b].map((x) => (x || '').trim()).filter(Boolean);
+    const t = parts.join('; ');
+    return t ? t[0].toUpperCase() + t.slice(1) : '';
   }
 
   // Equipment and one side or both, guessed from the exercise name when not said.
@@ -94,7 +125,7 @@
     return /one arm|one leg|single|bulgarian|unilateral|lunges?|split squat/.test(simp(name)) ? 'Single' : 'Both';
   }
 
-  function parseGym(text, known, aliases) {
+  function gymFields(text, known, aliases) {
     const s = { t: normalise(text) };
     const out = { sets: 1, reps: null, weight: null };
     let m;
@@ -117,11 +148,13 @@
     if (/\b(single|1|one)[ -]?(arm|leg|hand|side|sided)\b|\bsingle\b|\bunilateral\b/.test(s.t)) out.sides = 'Single';
     else if (/\bboth (arms|legs|hands|sides)\b/.test(s.t)) out.sides = 'Both';
     else out.sides = '';
-    out.exercise = matchExercise(leftoverName(s.t.replace(/\bboth (arms|legs|hands|sides)\b/, ' ')), known, aliases);
+    const md = matchDetail(leftoverName(s.t.replace(/\bboth (arms|legs|hands|sides)\b/, ' ')), known, aliases);
+    out.exercise = md.name;
+    out.extra = md.extra;
     return out;
   }
 
-  function parsePilates(text, known, aliases) {
+  function pilatesFields(text, known, aliases) {
     const s = { t: normalise(text) };
     const out = { reps: null, springs: { yellow: 0, blue: 0, red: 0, green: 0 }, box: '', handKg: null, ankleKg: null, equipment: '' };
     let m;
@@ -149,11 +182,13 @@
     if (/\breformer\b/.test(s.t)) { out.equipment = 'Reformer'; s.t = s.t.replace(/\breformer\b/, ' '); }
     if (/\bmat\b/.test(s.t)) { out.equipment = out.equipment || 'Mat'; s.t = s.t.replace(/\bmat\b/, ' '); }
     s.t = s.t.replace(/\b(weights?|hand|ankle|good form|form|block)\b/g, ' ');
-    out.exercise = matchExercise(leftoverName(s.t), known, aliases);
+    const md = matchDetail(leftoverName(s.t), known, aliases);
+    out.exercise = md.name;
+    out.extra = md.extra;
     return out;
   }
 
-  function parseYoga(text, known, aliases) {
+  function yogaFields(text, known, aliases) {
     const s = { t: normalise(text) };
     s.t = s.t.replace(/\bwarrior (1|2|3)\b/g, (_, d) => 'warrior ' + ['i', 'ii', 'iii'][d - 1]);
     const out = { side: '', score: null, holdSec: null, props: '' };
@@ -173,11 +208,28 @@
     if (out.score == null && (m = take(s, /\b([1-5])\b/))) out.score = num(m[1]);
     s.t = s.t.replace(/\b(pose|asana|score|form)\b/g, (w) => (w === 'pose' ? ' pose ' : ' '));
     const name = leftoverName(s.t);
-    out.exercise = matchExercise(name, known, aliases);
+    const md = matchDetail(name, known, aliases);
+    out.exercise = md.name;
+    out.extra = md.extra;
     return out;
   }
 
-  const api = { normalise, parseGym, parsePilates, parseYoga, matchExercise, defaultEquipment, defaultSides, EQUIPMENT, COLOURS };
+  // Structured fields from the sentence, with leftovers and comments in out.note.
+  function withNote(fn) {
+    return function (text, known, aliases) {
+      const sp = splitNote(text);
+      const out = fn(sp.main, known, aliases);
+      const flows = out.extra && sp.note && simp(sp.main).endsWith(simp(out.extra));
+      out.note = flows ? joinNote(out.extra + ' ' + sp.note, '') : joinNote(out.extra, sp.note);
+      delete out.extra;
+      return out;
+    };
+  }
+  const parseGym = withNote(gymFields);
+  const parsePilates = withNote(pilatesFields);
+  const parseYoga = withNote(yogaFields);
+
+  const api = { normalise, splitNote, parseGym, parsePilates, parseYoga, matchExercise, defaultEquipment, defaultSides, EQUIPMENT, COLOURS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GymParser = api;
 })(typeof window !== 'undefined' ? window : globalThis);

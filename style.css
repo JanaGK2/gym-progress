@@ -89,3 +89,6 @@ details { margin-top: 12px; }
 .chips.quick button { padding: 6px 10px; font-size: 14px; }
 .fields.wrap.gym .field { flex: 1 1 28%; }
 .choice-row.small-text button { font-size: 14px; padding: 12px 2px; }
+.save-row { display: flex; gap: 10px; }
+.save-row #btn-clear { flex: 0 0 32%; }
+.save-row button[type=submit] { flex: 1; }

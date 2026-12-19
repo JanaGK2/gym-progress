@@ -123,3 +123,32 @@ test('yoga: aliases and warrior numbers', () => {
   assert.strictEqual(P.parseYoga('plow 3', yogaList, yogaAliases).exercise, 'Plough Pose');
   assert.strictEqual(P.parseYoga('bound angle pose 2', yogaList, yogaAliases).exercise, 'Butterfly');
 });
+
+test('notes: comment words go to note', () => {
+  const r = P.parseGym('goblet squat 3 sets of 12 at 16 kilos felt heavy on the last set', gymList, gymAliases);
+  assert.deepStrictEqual([r.exercise, r.sets, r.reps, r.weight, r.note], ['Goblet Squat', 3, 12, 16, 'Felt heavy on the last set']);
+});
+
+test('notes: explicit "note"', () => {
+  const r = P.parseGym('lat pulldown 3 sets of 10 at 35 kilos note use the wide grip next time', gymList, gymAliases);
+  assert.deepStrictEqual([r.exercise, r.weight, r.note], ['Lat Pulldown', 35, 'Use the wide grip next time']);
+});
+
+test('notes: unrecognised words next to a known exercise', () => {
+  const r = P.parseGym('sled leg press slow tempo 3 sets of 10 at 80 kilos', gymList, gymAliases);
+  assert.deepStrictEqual([r.exercise, r.note], ['Sled Leg Press', 'Slow tempo']);
+});
+
+test('notes: nothing extra means empty note', () => {
+  const r = P.parseGym('one arm dumbbell row 3 sets of 10 at 12 kilos', gymList, gymAliases);
+  assert.strictEqual(r.note, '');
+  const y = P.parseYoga('bow pose score 3 held 20 seconds with a block', yogaList, yogaAliases);
+  assert.strictEqual(y.note, '');
+});
+
+test('notes: yoga and pilates', () => {
+  const y = P.parseYoga('bow pose score 3 lower back felt tight', yogaList, yogaAliases);
+  assert.deepStrictEqual([y.exercise, y.score, y.note], ['Bow Pose', 3, 'Lower back felt tight']);
+  const p = P.parsePilates('footwork 2 red 1 blue 12 reps but lost form at the end', ['Footwork']);
+  assert.deepStrictEqual([p.exercise, p.reps, p.note], ['Footwork', 12, 'Lost form at the end']);
+});

@@ -233,10 +233,17 @@
     setChoice('f-sides', null);
     $('said').value = '';
     lastFilled = '';
+    lastAutoNote = '';
     $('f-equipment').value = 'Reformer';
     renderLastTime();
   }
   let lastFilled = '';
+  let lastAutoNote = '';
+  function fillNote(note) {
+    const cur = $('f-note').value.trim();
+    if (!cur || cur === lastAutoNote) $('f-note').value = note || '';
+    lastAutoNote = note || '';
+  }
   function fillForm(text) {
     if (text.trim() === lastFilled) return;
     lastFilled = text.trim();
@@ -244,6 +251,7 @@
     const known = knownExercises(a);
     if (a === 'Gym') {
       const r = P.parseGym(text, known, ALIASES.Gym);
+      fillNote(r.note);
       if (r.exercise) $('f-exercise').value = r.exercise;
       gymDefaults(r.equipment, r.sides);
       $('f-sets').value = r.sets || 1;
@@ -251,6 +259,7 @@
       if (r.weight != null) $('f-weight').value = r.weight;
     } else if (a === 'Pilates') {
       const r = P.parsePilates(text, known, ALIASES.Pilates);
+      fillNote(r.note);
       if (r.exercise) $('f-exercise').value = r.exercise;
       if (Object.values(r.springs).some((v) => v > 0)) Object.assign(springs, r.springs);
       renderSprings();
@@ -261,6 +270,7 @@
       if (r.ankleKg != null) $('f-ankle').value = r.ankleKg;
     } else {
       const r = P.parseYoga(text, known, ALIASES.Yoga);
+      fillNote(r.note);
       if (r.exercise) $('f-exercise').value = r.exercise;
       if (r.score) setChoice('f-score', r.score);
       if (r.side) setChoice('f-side', r.side);
@@ -316,6 +326,11 @@
     flush();
   });
   $('f-exercise').addEventListener('input', renderLastTime);
+  $('btn-clear').addEventListener('click', () => {
+    if (session) { session.stopped = true; session = null; if (rec) rec.stop(); rec = null; $('btn-mic').classList.remove('listening'); $('example').textContent = examples[state.activity]; }
+    clearForm();
+    toast('Cleared');
+  });
   $('f-exercise').addEventListener('change', () => { if (state.activity === 'Gym') gymDefaults(); });
   $('said').addEventListener('change', () => { if ($('said').value.trim()) fillForm($('said').value); });
   $('said').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fillForm($('said').value); } });
