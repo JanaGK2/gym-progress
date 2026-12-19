@@ -152,3 +152,19 @@ test('notes: yoga and pilates', () => {
   const p = P.parsePilates('footwork 2 red 1 blue 12 reps but lost form at the end', ['Footwork']);
   assert.deepStrictEqual([p.exercise, p.reps, p.note], ['Footwork', 12, 'Lost form at the end']);
 });
+
+test('yoga: score button words', () => {
+  const y = ['Front Split', 'Warrior III', 'Bow Pose', 'Crow Pose'];
+  const cases = [['Front Split Lots of Help', 'Front Split', 2], ['Front Split, form off, right side', 'Front Split', 3],
+    ['bow pose full and steady 30 seconds', 'Bow Pose', 5], ['crow pose cannot do it yet', 'Crow Pose', 1],
+    ['warrior 3 good but short', 'Warrior III', 4]];
+  for (const [t, ex, sc] of cases) {
+    const r = P.parseYoga(t, y, {});
+    assert.deepStrictEqual([r.exercise, r.score, r.note], [ex, sc, ''], t);
+  }
+});
+
+test('pilates: Hundred is a name, not a number', () => {
+  const r = P.parsePilates('Hundred 100 reps with good form', ['Hundred']);
+  assert.deepStrictEqual([r.exercise, r.reps], ['Hundred', 100]);
+});

@@ -6,7 +6,7 @@
     eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
     fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18,
     nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60,
-    seventy: 70, eighty: 80, ninety: 90, hundred: 100,
+    seventy: 70, eighty: 80, ninety: 90,
     a: 1, an: 1, single: 1, double: 2, once: 1, twice: 2,
   };
   const COLOURS = ['yellow', 'blue', 'red', 'green'];
@@ -18,7 +18,7 @@
     // "twenty five" -> 25
     t = t.replace(/\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)[ -](one|two|three|four|five|six|seven|eight|nine)\b/g,
       (_, a, b) => String(WORD_NUMBERS[a] + WORD_NUMBERS[b]));
-    t = t.replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\b/g,
+    t = t.replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/g,
       (w) => String(WORD_NUMBERS[w]));
     // "37 and a half" -> 37.5, "a half" -> 0.5
     t = t.replace(/(\d+) and a half/g, (_, n) => String(Number(n) + 0.5));
@@ -90,7 +90,7 @@
 
   // Anything said after "note", or from a word like "felt" or "heavy" on, is kept as a note.
   const NOTE_WORD = /\b(notes?|comments?)\b[:,.]?\s*/i;
-  const NOTE_START = /\b(felt|feel|feels|feeling|it was|but|because|struggled|struggling|failed|failure|pain|painful|sore|hurts?|tired|wobbly|shaky|easy|easier|hard|harder|heavy|heavier|lighter|next time|need to|should)\b/i;
+  const NOTE_START = /\b(felt|feel|feels|feeling|it was|but(?! short)|because|struggled|struggling|failed|failure|pain|painful|sore|hurts?|tired|wobbly|shaky|easy|easier|hard|harder|heavy|heavier|lighter|next time|need to|should)\b/i;
   function splitNote(text) {
     const raw = String(text || '');
     let cut = -1;
@@ -193,8 +193,20 @@
     s.t = s.t.replace(/\bwarrior (1|2|3)\b/g, (_, d) => 'warrior ' + ['i', 'ii', 'iii'][d - 1]);
     const out = { side: '', score: null, holdSec: null, props: '' };
     let m;
+    // The words on the score buttons work too, e.g. "lots of help" = 2.
+    const LABELS = [
+      [5, /\b(full(?: form)?,? (?:and )?steady|full form|perfect)\b/],
+      [4, /\b(good(?: form)?,? (?:but )?short(?: hold)?|good form)\b/],
+      [3, /\b(form (?:is |was )?off|in (?:the )?pose but form (?:is |was )?off)\b/],
+      [2, /\b((?:with )?(?:lots|a lot) of (?:help|support|props)|with (?:help|support)|assisted)\b/],
+      [1, /\b(can ?not(?: do it)?(?: yet)?|can't(?: do it)?(?: yet)?|not yet)\b/],
+    ];
+    for (const [v, re] of LABELS) {
+      if (take(s, re)) { out.score = v; break; }
+    }
     if ((m = take(s, /\b(left|right|both)(?: sides?| side)?\b/))) out.side = m[1][0].toUpperCase() + m[1].slice(1);
-    if ((m = take(s, new RegExp('(?:score|form|level|rated?|rating)(?: (?:of|is))? ' + NUM + '(?: out of 5)?')))) out.score = num(m[1]);
+    if (out.score != null) { /* already from a label */ }
+    else if ((m = take(s, new RegExp('(?:score|form|level|rated?|rating)(?: (?:of|is))? ' + NUM + '(?: out of 5)?')))) out.score = num(m[1]);
     else if ((m = take(s, new RegExp(NUM + ' out of 5')))) out.score = num(m[1]);
     if ((m = take(s, new RegExp('(?:held|hold|holding)?(?: for)? ?' + NUM + ' ?(seconds?|secs?|s|minutes?|mins?)\\b')))) {
       out.holdSec = /^m/.test(m[2]) ? num(m[1]) * 60 : num(m[1]);

@@ -54,7 +54,7 @@
       'Camel Pose', 'Corpse Pose',
       'Butterfly', 'Reclining Butterfly', 'Dragon', 'Sleeping Swan', 'Square Pose', 'Shoelace', 'Frog', 'Happy Baby',
       'Reclined Figure Four',
-      'Caterpillar', 'Half Butterfly', 'Dragonfly', 'Half Split', 'Sphinx', 'Seal', 'Saddle', 'Supine Twist',
+      'Caterpillar', 'Half Butterfly', 'Dragonfly', 'Half Split', 'Front Split', 'Middle Split', 'Sphinx', 'Seal', 'Saddle', 'Supine Twist',
       'Melting Heart',
       'Crow Pose', 'Wheel Pose', 'Headstand', 'Shoulder Stand', 'Side Plank', 'Boat Pose', 'Fish Pose', 'Dancer Pose'],
   };
@@ -166,7 +166,7 @@
   const examples = {
     Gym: 'Say: "One-arm dumbbell row, 3 sets of 10 at 12 kilos"',
     Pilates: 'Say: "Footwork, 2 red 1 blue, 12 reps, long box"',
-    Yoga: 'Say: "Bow pose, score 3, held 20 seconds"',
+    Yoga: 'Say: "Bow pose, lots of help, held 20 seconds"',
   };
   function setActivity(a) {
     state.activity = a; save();
