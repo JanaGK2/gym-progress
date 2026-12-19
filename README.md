@@ -14,7 +14,7 @@ shows what you did last time so you know what to beat, and saves it to your own 
   score, side, hold time, props.
 - **"Last time" for every exercise**, plus your heaviest weight or best form score, so each session can build on the last.
 - **Quick-pick buttons** for your most used exercises in the last 60 days, topped up with common ones.
-- **Daily soreness and pain check-in** on the two days after training. Any pain is flagged next to that
+- **Soreness tab** to log soreness by body part (tap once, twice or three times for mild to hard to move), any day. A **check-in** also pops up on the two days after training. Any pain is flagged next to that
   session's exercises the next time you log them.
 - **History** by day, filterable by exercise.
 - **Works with weak gym Wi-Fi.** Entries are saved on the phone first and sent to the Sheet when you're online.

@@ -1,5 +1,5 @@
 // Keeps the app working with weak gym Wi-Fi. Bump VERSION when the app changes.
-const VERSION = 'v9';
+const VERSION = 'v10';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'parser.js', 'manifest.webmanifest',
   'apps-script/Code.gs', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => {

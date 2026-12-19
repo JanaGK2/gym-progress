@@ -18,39 +18,48 @@
   </header>
 
   <main id="view-log">
+    <div class="tabs" id="activity-tabs" role="tablist">
+      <button data-a="Gym">Gym</button>
+      <button data-a="Pilates">Pilates</button>
+      <button data-a="Yoga">Yoga</button>
+      <button data-a="Soreness">Soreness</button>
+    </div>
+
     <section id="checkin" class="card checkin" hidden>
       <h2 id="checkin-title">How do you feel today?</h2>
       <p id="checkin-sessions" class="muted"></p>
-      <div class="label">Soreness</div>
+      <div id="ci-date-wrap">
+        <label class="label" for="ci-date">Date</label>
+        <input id="ci-date" type="date">
+      </div>
+      <div class="label">Where is it sore? Tap once for mild, twice for noticeable, three times for hard to move.</div>
+      <div class="chips levels" id="ci-where"></div>
+      <div class="label">Overall soreness</div>
       <div class="choice-row" id="ci-soreness">
         <button data-v="0">0<small>None</small></button>
         <button data-v="1">1<small>Mild</small></button>
         <button data-v="2">2<small>Noticeable</small></button>
         <button data-v="3">3<small>Hard to move</small></button>
       </div>
-      <div id="ci-where-wrap" hidden>
-        <div class="label">Where</div>
-        <div class="chips" id="ci-where"></div>
-      </div>
       <div class="label">Any sharp or lasting pain?</div>
       <div class="choice-row two" id="ci-pain">
         <button data-v="No">No</button>
         <button data-v="Yes">Yes</button>
       </div>
-      <input id="ci-note" type="text" placeholder="Note, e.g. left knee on lunges" hidden>
+      <input id="ci-note" type="text" placeholder="Note, e.g. left knee on lunges">
       <div class="row-btns">
         <button id="ci-skip" class="secondary">Not today</button>
-        <button id="ci-save" class="primary">Save check-in</button>
+        <button id="ci-save" class="primary">Save</button>
       </div>
     </section>
 
-    <div class="tabs" id="activity-tabs" role="tablist">
-      <button data-a="Gym">Gym</button>
-      <button data-a="Pilates">Pilates</button>
-      <button data-a="Yoga">Yoga</button>
-    </div>
+    <section id="ci-history" class="card" hidden>
+      <h2>Recent soreness</h2>
+      <ul id="ci-recent" class="entries"></ul>
+      <p id="ci-recent-empty" class="muted">Nothing logged yet.</p>
+    </section>
 
-    <section class="card">
+    <section class="card" id="entry-card">
       <div class="speak-row">
         <button id="btn-mic" class="mic" aria-label="Speak">
           <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12z"/></svg>
@@ -138,7 +147,7 @@
       </form>
     </section>
 
-    <section class="card">
+    <section class="card" id="today-card">
       <h2>Today</h2>
       <ul id="today" class="entries"></ul>
       <p id="today-empty" class="muted">Nothing logged yet today.</p>
@@ -194,7 +203,7 @@
       <h2>Install on your phone</h2>
       <p>In Chrome on Android, open the menu (three dots) and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>
       <button id="btn-install" class="secondary" hidden>Install now</button>
-      <p class="muted small">App version 9</p>
+      <p class="muted small">App version 10</p>
     </section>
   </main>
 

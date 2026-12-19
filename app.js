@@ -172,6 +172,8 @@
     state.activity = a; save();
     document.querySelectorAll('#activity-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.a === a));
     document.querySelectorAll('.fields').forEach((f) => f.classList.toggle('show', f.dataset.for === a));
+    if (a === 'Soreness') { renderCheckin(); return; }
+    if (typeof renderCheckin === 'function' && $('entry-card').hidden) renderCheckin();
     $('l-exercise').textContent = a === 'Yoga' ? 'Asana' : a === 'Pilates' ? 'Exercise or block' : 'Exercise';
     $('example').textContent = examples[a];
     $('known-exercises').innerHTML = '';
@@ -350,7 +352,7 @@
     return state.entries.filter((e) => !e.deleted && e.activity === activity && e.exercise.toLowerCase() === n && (!beforeDate || e.date < beforeDate));
   }
   function painAfter(dateStr) {
-    return state.checkins.find((c) => !c.skipped && c.pain === 'Yes' && c.date > dateStr && c.date <= addDays(dateStr, 2));
+    return state.checkins.find((c) => !c.skipped && !c.deleted && c.pain === 'Yes' && c.date > dateStr && c.date <= addDays(dateStr, 2));
   }
   function renderLastTime() {
     const box = $('last-time');
@@ -408,7 +410,9 @@
     box.innerHTML = list.length ? '' : '<p class="muted">Nothing logged yet.</p>';
     const byDay = {};
     for (const e of list) (byDay[e.date] = byDay[e.date] || []).push(e);
-    for (const d of Object.keys(byDay)) {
+    if (!f) for (const c of state.checkins) if (!c.skipped && !c.deleted) byDay[c.date] = byDay[c.date] || [];
+    if (Object.keys(byDay).length) box.innerHTML = '';
+    for (const d of Object.keys(byDay).sort().reverse()) {
       const sec = document.createElement('div');
       sec.className = 'day';
       sec.innerHTML = '<h3>' + esc(niceDay(d)) + '</h3>';
@@ -420,11 +424,10 @@
         ul.appendChild(li);
       }
       sec.appendChild(ul);
-      const ci = state.checkins.find((c) => c.date === d && !c.skipped);
-      if (ci) {
+      for (const c of state.checkins.filter((x) => x.date === d && !x.skipped && !x.deleted)) {
         const p = document.createElement('p');
         p.className = 'muted small';
-        p.textContent = 'Check-in: soreness ' + ci.soreness + '/3' + (ci.where ? ' (' + ci.where + ')' : '') + (ci.pain === 'Yes' ? ', pain' + (ci.note ? ': ' + ci.note : '') : '');
+        p.textContent = 'Soreness ' + c.soreness + '/3' + (c.where ? ' (' + c.where + ')' : '') + (c.pain === 'Yes' ? ', pain' : '') + (c.note ? ': ' + c.note : '');
         sec.appendChild(p);
       }
       box.appendChild(sec);
@@ -433,13 +436,13 @@
   $('hist-filter').addEventListener('input', renderHistory);
 
   // ---------- soreness check-in ----------
-  const AREAS = ['Legs', 'Glutes', 'Hamstrings', 'Core', 'Back', 'Chest', 'Shoulders', 'Arms', 'Neck', 'Hips', 'Knees', 'Wrists'];
-  const ci = { soreness: null, where: new Set(), pain: null };
-  function pendingCheckin() {
-    const d = today();
-    if (state.checkins.some((c) => c.date === d)) return null;
+  // Shown by itself on the two days after training, and any time on the Soreness tab.
+  const AREAS = ['Neck', 'Shoulders', 'Chest', 'Upper back', 'Lower back', 'Arms', 'Wrists', 'Core', 'Hips', 'Glutes',
+    'Quads', 'Hamstrings', 'Inner thighs', 'Calves', 'Knees', 'Ankles and feet'];
+  const LEVEL = ['', 'mild', 'noticeable', 'hard to move'];
+  const ci = { soreness: null, where: new Map(), pain: null };
+  function sessionsBefore(d) {
     const recent = state.entries.filter((e) => !e.deleted && (e.date === addDays(d, -1) || e.date === addDays(d, -2)));
-    if (!recent.length) return null;
     const sessions = [];
     for (const e of recent) {
       const label = niceDay(e.date) + ' ' + e.activity.toLowerCase();
@@ -447,40 +450,95 @@
     }
     return sessions;
   }
-  function renderCheckin() {
-    const sessions = pendingCheckin();
-    $('checkin').hidden = !sessions;
-    if (!sessions) return;
-    $('checkin-sessions').textContent = 'After: ' + sessions.join(', ');
+  function pendingCheckin() {
+    const d = today();
+    if (state.checkins.some((c) => c.date === d)) return null;
+    const sessions = sessionsBefore(d);
+    return sessions.length ? sessions : null;
+  }
+  function resetCheckin() {
+    ci.soreness = null; ci.pain = null; ci.where.clear();
+    setChoice('ci-soreness', null); setChoice('ci-pain', null);
+    $('ci-note').value = '';
+    $('ci-date').value = today();
+    renderAreas();
+  }
+  function renderAreas() {
     const w = $('ci-where');
-    if (!w.children.length) {
-      for (const a of AREAS) {
-        const b = document.createElement('button');
-        b.type = 'button'; b.textContent = a;
-        b.addEventListener('click', () => { if (ci.where.has(a)) ci.where.delete(a); else ci.where.add(a); b.classList.toggle('on'); });
-        w.appendChild(b);
-      }
+    w.innerHTML = '';
+    for (const a of AREAS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      const lv = ci.where.get(a) || 0;
+      b.className = lv ? 'l' + lv : '';
+      b.innerHTML = esc(a) + (lv ? '<b>' + lv + '</b>' : '');
+      b.setAttribute('aria-label', a + (lv ? ', ' + LEVEL[lv] : ''));
+      b.addEventListener('click', () => {
+        const next = ((ci.where.get(a) || 0) + 1) % 4;
+        if (next) ci.where.set(a, next); else ci.where.delete(a);
+        renderAreas();
+      });
+      w.appendChild(b);
     }
   }
-  choiceRow('ci-soreness', (v) => { ci.soreness = v; $('ci-where-wrap').hidden = !(v && v !== '0'); });
-  choiceRow('ci-pain', (v) => { ci.pain = v; $('ci-note').hidden = v !== 'Yes'; if (v === 'Yes') $('ci-where-wrap').hidden = false; });
+  function onSorenessTab() { return state.activity === 'Soreness'; }
+  function renderCheckin() {
+    const tab = onSorenessTab();
+    const sessions = tab ? sessionsBefore($('ci-date').value || today()) : pendingCheckin();
+    $('checkin').hidden = !tab && !sessions;
+    $('ci-history').hidden = !tab;
+    $('entry-card').hidden = tab;
+    $('today-card').hidden = tab;
+    $('ci-date-wrap').hidden = !tab;
+    $('ci-skip').hidden = tab;
+    $('checkin-title').textContent = tab ? 'Log soreness' : 'How do you feel today?';
+    $('checkin-sessions').textContent = sessions && sessions.length ? 'After: ' + sessions.join(', ') : '';
+    if (!$('ci-where').children.length) renderAreas();
+    if (tab) renderRecentCheckins();
+  }
+  function renderRecentCheckins() {
+    const list = state.checkins.filter((c) => !c.skipped && !c.deleted).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 14);
+    $('ci-recent').innerHTML = '';
+    $('ci-recent-empty').hidden = list.length > 0;
+    for (const c of list) {
+      const li = document.createElement('li');
+      li.innerHTML = '<div class="what"><b>' + esc(niceDay(c.date)) + ': soreness ' + esc(c.soreness) + '/3</b>' +
+        esc([c.where, c.pain === 'Yes' ? 'pain' : '', c.note].filter(Boolean).join(' · ')) + '</div><button class="del" aria-label="Delete">×</button>';
+      li.querySelector('.del').addEventListener('click', () => {
+        c.deleted = true;
+        queueOp({ action: 'delete', tab: 'Check-ins', id: c.id });
+        save(); renderRecentCheckins(); flush();
+        toast('Deleted');
+      });
+      $('ci-recent').appendChild(li);
+    }
+  }
+  $('ci-date').addEventListener('change', renderCheckin);
+  choiceRow('ci-soreness', (v) => { ci.soreness = v; });
+  choiceRow('ci-pain', (v) => { ci.pain = v; });
   function finishCheckin(skipped) {
-    const sessions = pendingCheckin() || [];
-    if (!skipped && ci.soreness == null) { toast('Pick a soreness level, or press Not today'); return; }
-    const c = { id: randomId(10), date: today(), sessions: sessions.join(', '), skipped: !!skipped };
+    const date = onSorenessTab() ? ($('ci-date').value || today()) : today();
+    const sessions = sessionsBefore(date);
+    const maxArea = Math.max.apply(null, [0].concat(Array.from(ci.where.values())));
+    const overall = ci.soreness != null ? Number(ci.soreness) : (ci.where.size ? maxArea : null);
+    if (!skipped && overall == null && ci.pain !== 'Yes') { toast('Tap where it is sore, or pick an overall level'); return; }
+    const c = { id: randomId(10), date: date, sessions: sessions.join(', '), skipped: !!skipped };
     if (!skipped) {
-      Object.assign(c, { soreness: Number(ci.soreness), where: Array.from(ci.where).join(', '), pain: ci.pain || 'No', note: $('ci-note').value.trim() });
+      const where = Array.from(ci.where.entries()).map(([a, l]) => a + ' ' + l).join(', ');
+      Object.assign(c, { soreness: overall == null ? 0 : overall, where: where, pain: ci.pain || 'No', note: $('ci-note').value.trim() });
       queueOp({ action: 'append', tab: 'Check-ins', row: { 'ID': c.id, 'Date': c.date, 'Sessions': c.sessions,
         'Soreness (0-3)': c.soreness, 'Where': c.where, 'Pain': c.pain, 'Note': c.note } });
     }
     state.checkins.push(c);
     save();
-    $('checkin').hidden = true;
-    toast(skipped ? 'Skipped for today' : 'Check-in saved');
+    resetCheckin();
+    renderCheckin();
+    toast(skipped ? 'Skipped for today' : 'Soreness saved');
     flush();
   }
   $('ci-save').addEventListener('click', () => finishCheckin(false));
   $('ci-skip').addEventListener('click', () => finishCheckin(true));
+  $('ci-date').value = today();
 
   // ---------- voice ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
