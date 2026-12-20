@@ -168,3 +168,24 @@ test('pilates: Hundred is a name, not a number', () => {
   const r = P.parsePilates('Hundred 100 reps with good form', ['Hundred']);
   assert.deepStrictEqual([r.exercise, r.reps], ['Hundred', 100]);
 });
+
+const cardioList = ['Aqua Exercise', 'Barre', 'Swimming', 'Running', 'Walking', 'Spinning', 'Dancing', 'Boxing', 'Padel'];
+const cardioAliases = { 'aqua aerobics': 'Aqua Exercise', 'aqua': 'Aqua Exercise', swim: 'Swimming', run: 'Running', walk: 'Walking',
+  spin: 'Spinning', cycling: 'Spinning', dance: 'Dancing', box: 'Boxing' };
+
+test('cardio: type, minutes, intensity', () => {
+  const cases = [
+    ['spinning 45 minutes intensity 4', 'Spinning', 45, 4, ''],
+    ['walk an hour easy', 'Walking', 60, 2, ''],
+    ['padel 90 min, hard', 'Padel', 90, 4, ''],
+    ['barre 50 minutes level 5 legs were shaking', 'Barre', 50, 5, 'Legs were shaking'],
+    ['swimming 1 hour and a half moderate', 'Swimming', 90, 3, ''],
+    ['aqua aerobics 45 min intensity 2', 'Aqua Exercise', 45, 2, ''],
+    ['running 30 minutes very hard', 'Running', 30, 5, ''],
+    ['boxing half an hour', 'Boxing', 30, null, ''],
+  ];
+  for (const [t, ex, min, int, note] of cases) {
+    const r = P.parseCardio(t, cardioList, cardioAliases);
+    assert.deepStrictEqual([r.exercise, r.minutes, r.intensity, r.note], [ex, min, int, note], t);
+  }
+});

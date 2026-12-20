@@ -58,8 +58,13 @@
       'Melting Heart',
       'Crow Pose', 'Wheel Pose', 'Headstand', 'Shoulder Stand', 'Side Plank', 'Boat Pose', 'Fish Pose', 'Dancer Pose'],
   };
+  SEEDS.Cardio = ['Aqua Exercise', 'Barre', 'Swimming', 'Running', 'Walking', 'Spinning', 'Dancing', 'Boxing', 'Padel'];
   // Other names that should find the same pose or exercise.
   const ALIASES = {
+    Cardio: { 'aqua aerobics': 'Aqua Exercise', 'aqua': 'Aqua Exercise', 'aquafit': 'Aqua Exercise', 'water aerobics': 'Aqua Exercise',
+      'swim': 'Swimming', 'run': 'Running', 'jog': 'Running', 'jogging': 'Running', 'walk': 'Walking', 'hike': 'Walking',
+      'spin': 'Spinning', 'spin class': 'Spinning', 'cycling': 'Spinning', 'bike': 'Spinning', 'dance': 'Dancing',
+      'zumba': 'Dancing', 'box': 'Boxing', 'kickboxing': 'Boxing', 'paddle': 'Padel', 'paddle tennis': 'Padel' },
     Gym: { 'leg press': 'Sled Leg Press', 'pec deck': 'Machine Chest Fly (Pec Deck)', 'tricep pushdown': 'Triceps Pushdown',
       'cable row': 'Seated Cable Row', 'dumbbell row': 'One-Arm Dumbbell Row', 'shoulder press': 'Seated Dumbbell Shoulder Press',
       'lateral raise': 'Dumbbell Lateral Raise', 'split squat': 'Dumbbell Bulgarian Split Squat', 'chin up': 'Chin-Ups',
@@ -105,7 +110,7 @@
   function renderQuickPicks() {
     const box = $('quick-picks');
     box.innerHTML = '';
-    for (const n of quickPicks(state.activity, 8)) {
+    for (const n of quickPicks(state.activity, state.activity === 'Cardio' ? 9 : 8)) {
       const b = document.createElement('button');
       b.type = 'button';
       b.textContent = n;
@@ -143,6 +148,9 @@
       if (e.handKg) bits.push('hands ' + fmtKg(e.handKg));
       if (e.ankleKg) bits.push('ankles ' + fmtKg(e.ankleKg));
       if (e.equipment && e.equipment !== 'Reformer') bits.push(e.equipment.toLowerCase());
+    } else if (e.activity === 'Cardio') {
+      if (e.minutes) bits.push(e.minutes + ' min');
+      if (e.intensity) bits.push('intensity ' + e.intensity + '/5');
     } else {
       if (e.score) bits.push('form ' + e.score + '/5');
       if (e.side) bits.push(e.side.toLowerCase());
@@ -167,6 +175,7 @@
     Gym: 'Say: "One-arm dumbbell row, 3 sets of 10 at 12 kilos"',
     Pilates: 'Say: "Footwork, 2 red 1 blue, 12 reps, long box"',
     Yoga: 'Say: "Bow pose, lots of help, held 20 seconds"',
+    Cardio: 'Say: "Spinning, 45 minutes, intensity 4"',
   };
   function setActivity(a) {
     state.activity = a; save();
@@ -174,7 +183,7 @@
     document.querySelectorAll('.fields').forEach((f) => f.classList.toggle('show', f.dataset.for === a));
     if (a === 'Soreness' || a === 'Focus') { renderCheckin(); return; }
     if (typeof renderCheckin === 'function' && $('entry-card').hidden) renderCheckin();
-    $('l-exercise').textContent = a === 'Yoga' ? 'Asana' : a === 'Pilates' ? 'Exercise or block' : 'Exercise';
+    $('l-exercise').textContent = a === 'Yoga' ? 'Asana' : a === 'Pilates' ? 'Exercise or block' : a === 'Cardio' ? 'Activity' : 'Exercise';
     $('example').textContent = examples[a];
     $('known-exercises').innerHTML = '';
     for (const n of knownExercises(a)) { const o = document.createElement('option'); o.value = n; $('known-exercises').appendChild(o); }
@@ -221,6 +230,7 @@
   choiceRow('f-score');
   choiceRow('f-side');
   choiceRow('f-gequip');
+  choiceRow('f-intensity');
   choiceRow('f-sides');
 
   // ---------- form ----------
@@ -232,6 +242,8 @@
     setChoice('f-score', null);
     setChoice('f-side', null);
     setChoice('f-gequip', null);
+    setChoice('f-intensity', null);
+    $('f-date').value = today();
     setChoice('f-sides', null);
     $('said').value = '';
     lastFilled = '';
@@ -270,6 +282,12 @@
       if (r.reps != null) $('f-preps').value = r.reps;
       if (r.handKg != null) $('f-hand').value = r.handKg;
       if (r.ankleKg != null) $('f-ankle').value = r.ankleKg;
+    } else if (a === 'Cardio') {
+      const r = P.parseCardio(text, known, ALIASES.Cardio);
+      fillNote(r.note);
+      if (r.exercise) $('f-exercise').value = r.exercise;
+      if (r.minutes != null) $('f-minutes').value = r.minutes;
+      if (r.intensity) setChoice('f-intensity', r.intensity);
     } else {
       const r = P.parseYoga(text, known, ALIASES.Yoga);
       fillNote(r.note);
@@ -309,6 +327,9 @@
     } else if (a === 'Pilates') {
       made.push(Object.assign({}, base, { reps: numOrNull($('f-preps').value), springs: Object.assign({}, springs),
         box: $('f-box').value, equipment: $('f-equipment').value, handKg: numOrNull($('f-hand').value), ankleKg: numOrNull($('f-ankle').value) }));
+    } else if (a === 'Cardio') {
+      const day = $('f-date').value || base.date;
+      made.push(Object.assign({}, base, { date: day, minutes: numOrNull($('f-minutes').value), intensity: numOrNull(getChoice('f-intensity')) }));
     } else {
       made.push(Object.assign({}, base, { score: numOrNull(getChoice('f-score')), side: getChoice('f-side') || '',
         holdSec: numOrNull($('f-hold').value), props: $('f-props').value.trim() }));
@@ -342,7 +363,10 @@
       'ID': e.id, 'Date': e.date, 'Time': e.time, 'Activity': e.activity, 'Exercise': e.exercise,
       'Set': e.set, 'Reps': e.reps, 'Weight (kg)': e.weight, 'Equipment': e.equipment || '',
       'Springs': springText(e.springs), 'Box': e.box, 'Hand weights (kg)': e.handKg, 'Ankle weights (kg)': e.ankleKg,
-      'Side': e.activity === 'Gym' ? e.sides : e.side, 'Form score': e.score, 'Hold (s)': e.holdSec, 'Props': e.props, 'Note': e.note,
+      'Side': e.activity === 'Gym' ? e.sides : e.side, 'Form score': e.score, 'Hold (s)': e.holdSec, 'Props': e.props,
+      'Note': e.activity === 'Cardio' && (state.settings.scriptVersion || 1) < 2
+        ? [e.minutes ? e.minutes + ' min' : '', e.intensity ? 'intensity ' + e.intensity : '', e.note].filter(Boolean).join(', ') : e.note,
+      'Duration (min)': e.minutes, 'Intensity (1-5)': e.intensity,
     };
   }
 
@@ -569,6 +593,7 @@
       html += block('Go easy', r.easy, 'easy');
       html += block('Focus on', r.focus.slice(0, 4), 'go');
       if (r.focus.length > 4) html += '<p class="muted small">Also light this week: ' + esc(r.focus.slice(4).map((x) => x.group).join(', ')) + '.</p>';
+      if (r.cardioSessions) html += '<p class="muted small">Cardio this week: ' + r.cardioSessions + (r.cardioSessions === 1 ? ' session, ' : ' sessions, ') + r.cardioMinutes + ' min.</p>';
       if (r.fine.length) html += '<p class="muted small">On track: ' + esc(r.fine.map((x) => x.group).join(', ')) + '.</p>';
       if (r.unknown.length) html += '<p class="muted small">Not counted yet (unknown muscles): ' + esc(r.unknown.join(', ')) + '.</p>';
     }
@@ -662,6 +687,7 @@
         body: JSON.stringify({ secret: state.settings.secret, ops: ops }) });
       const out = await res.json();
       if (!out.ok) throw new Error(out.error || 'sheet error');
+      state.settings.scriptVersion = out.version || 1;
       const done = new Set(out.done || []);
       state.queue = state.queue.filter((o) => !done.has(o.opId));
       state.lastSync = Date.now();
@@ -681,7 +707,8 @@
     el.classList.remove('warn');
     if (!state.settings.url) { el.textContent = 'Not connected to your Google Sheet yet. Entries are kept on this phone. Tap Setup.'; el.classList.add('warn'); return; }
     const n = state.queue.length;
-    if (!n) { el.textContent = 'All saved to your Google Sheet.'; return; }
+    const old = (state.settings.scriptVersion || 1) < 2 ? ' Your Sheet script is out of date: open Setup and update it to save cardio details in their own columns.' : '';
+    if (!n) { el.textContent = 'All saved to your Google Sheet.' + old; if (old) el.classList.add('warn'); return; }
     el.textContent = n + ' waiting to send to your Sheet' + (navigator.onLine ? (state.syncError ? ' (will retry: ' + state.syncError + ')' : '…') : ' when you are back online.');
     if (state.syncError) el.classList.add('warn');
   }
@@ -717,7 +744,7 @@
         body: JSON.stringify({ secret: state.settings.secret, action: 'ping' }) });
       const r = await res.json();
       if (!r.ok) throw new Error(r.error === 'wrong secret' ? 'The secret in the script doesn\'t match. Copy the script again and redeploy.' : r.error);
-      state.settings.url = url; state.syncError = ''; save();
+      state.settings.url = url; state.syncError = ''; state.settings.scriptVersion = r.version || 1; save();
       out.textContent = 'Connected. Your Sheet now has Log, Check-ins and Exercises tabs.';
       flush();
     } catch (e) {
@@ -757,7 +784,8 @@
       set: n(row['Set']), reps: n(row['Reps']), weight: n(row['Weight (kg)']), equipment: row['Equipment'], springs: sp, box: row['Box'],
       handKg: n(row['Hand weights (kg)']), ankleKg: n(row['Ankle weights (kg)']), side: row['Side'],
       sides: row['Activity'] === 'Gym' ? row['Side'] || 'Both' : '', score: n(row['Form score']),
-      holdSec: n(row['Hold (s)']), props: row['Props'], note: row['Note'] };
+      holdSec: n(row['Hold (s)']), props: row['Props'], note: row['Note'],
+      minutes: n(row['Duration (min)']), intensity: n(row['Intensity (1-5)']) };
   }
   $('btn-export').addEventListener('click', () => {
     const rows = state.entries.filter((e) => !e.deleted).map(logRow);

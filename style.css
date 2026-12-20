@@ -92,8 +92,8 @@ details { margin-top: 12px; }
 .save-row { display: flex; gap: 10px; }
 .save-row #btn-clear { flex: 0 0 32%; }
 .save-row button[type=submit] { flex: 1; }
-.tabs { gap: 4px; }
-.tabs button { padding: 12px 2px; font-size: 14px; }
+.tabs { gap: 3px; }
+.tabs button { padding: 12px 1px; font-size: 13px; }
 .chips.levels button { position: relative; }
 .chips.levels button.l1 { background: #f6e7b4; color: #5c4a00; border-color: #e8cf7a; }
 .chips.levels button.l2 { background: #f3bf8f; color: #5a2c00; border-color: #e49b5c; }

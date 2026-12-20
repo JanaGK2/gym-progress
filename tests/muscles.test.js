@@ -45,3 +45,15 @@ test('entries older than 7 days and unknown exercises are not counted', () => {
   assert.strictEqual(r.week['Glutes'], 0);
   assert.deepStrictEqual(r.unknown, ['Zumba wiggle']);
 });
+
+test('cardio counts toward muscles, scaled by minutes and intensity', () => {
+  const barre = { date: d(2), activity: 'Cardio', exercise: 'Barre', minutes: 60, intensity: 3 };
+  assert.strictEqual(M.cardioLoad(barre)['Glutes'], 6);
+  assert.strictEqual(M.cardioLoad(Object.assign({}, barre, { minutes: 30, intensity: 5 }))['Glutes'], 5);
+  const r = M.assess([barre, { date: d(1), activity: 'Cardio', exercise: 'Walking', minutes: 45, intensity: 2 }], [], T);
+  assert.strictEqual(r.cardioSessions, 2);
+  assert.strictEqual(r.cardioMinutes, 105);
+  assert.ok(r.week['Quadriceps'] > 6);
+  assert.ok(r.fine.concat(r.easy).some((x) => x.group === 'Glutes'));
+  assert.ok(r.focus.some((x) => x.group === 'Upper back'));
+});

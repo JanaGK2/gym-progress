@@ -8,11 +8,12 @@
  */
 
 const SECRET = '__SECRET__';
+const SCRIPT_VERSION = 2; // 2: cardio duration and intensity columns
 
 const TABS = {
   'Log': ['ID', 'Date', 'Time', 'Activity', 'Exercise', 'Set', 'Reps', 'Weight (kg)',
           'Equipment', 'Springs', 'Box', 'Hand weights (kg)', 'Ankle weights (kg)',
-          'Side', 'Form score', 'Hold (s)', 'Props', 'Note'],
+          'Side', 'Form score', 'Hold (s)', 'Props', 'Note', 'Duration (min)', 'Intensity (1-5)'],
   'Check-ins': ['ID', 'Date', 'Sessions', 'Soreness (0-3)', 'Where', 'Pain', 'Note'],
   'Exercises': ['Activity', 'Exercise'],
 };
@@ -21,7 +22,7 @@ function doPost(e) {
   let body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return reply({ ok: false, error: 'bad request' }); }
   if (body.secret !== SECRET) return reply({ ok: false, error: 'wrong secret' });
-  if (body.action === 'ping') { setupTabs(); return reply({ ok: true }); }
+  if (body.action === 'ping') { setupTabs(); return reply({ ok: true, version: SCRIPT_VERSION }); }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -33,7 +34,7 @@ function doPost(e) {
       else if (op.action === 'delete') deleteRow(op.tab, op.id);
       done.push(op.opId);
     }
-    return reply({ ok: true, done: done });
+    return reply({ ok: true, done: done, version: SCRIPT_VERSION });
   } finally {
     lock.releaseLock();
   }
@@ -52,7 +53,7 @@ function doGet(e) {
       return o;
     });
   }
-  return reply({ ok: true, data: out });
+  return reply({ ok: true, data: out, version: SCRIPT_VERSION });
 }
 
 function appendRow(tab, row) {
@@ -97,6 +98,10 @@ function setupTabs() {
       sh.getRange('A:A').setNumberFormat('@');
       if (name !== 'Exercises') sh.getRange('B:B').setNumberFormat('@');
       if (name === 'Log') sh.getRange('C:C').setNumberFormat('@');
+    } else if (sh.getLastColumn() < TABS[name].length) {
+      // A newer version added columns: add their headings.
+      const have = sh.getLastColumn();
+      sh.getRange(1, have + 1, 1, TABS[name].length - have).setValues([TABS[name].slice(have)]).setFontWeight('bold');
     }
   }
   const blank = ss.getSheetByName('Sheet1');

@@ -22,6 +22,7 @@
       <button data-a="Gym">Gym</button>
       <button data-a="Pilates">Pilates</button>
       <button data-a="Yoga">Yoga</button>
+      <button data-a="Cardio">Cardio</button>
       <button data-a="Soreness">Sore</button>
       <button data-a="Focus">Focus</button>
     </div>
@@ -34,7 +35,7 @@
         <summary>Last 7 days by muscle</summary>
         <p class="muted small legend"><span class="dot low"></span>needs work <span class="dot"></span>on track <span class="dot high"></span>a lot</p>
         <div id="focus-bars"></div>
-        <p class="muted small">Sets are counted per muscle: a gym set counts 1 for the main muscle and 0.5 for helpers, a pilates block counts 2, a yoga pose 1. Under 4 in a week means it needs work; over 16 in a week, or over 8 since yesterday, means go easy.</p>
+        <p class="muted small">Sets are counted per muscle: a gym set counts 1 for the main muscle and 0.5 for helpers, a pilates block counts 2, a yoga pose 1, and 30 minutes of moderate cardio counts 0.5 to 3 depending on the activity (barre and spinning are heavy on legs, swimming and boxing on shoulders and back). Under 4 in a week means it needs work; over 16 in a week, or over 8 since yesterday, means go easy.</p>
       </details>
     </section>
 
@@ -150,6 +151,21 @@
           <div class="field"><label class="label" for="f-props">Props</label><input id="f-props" type="text" placeholder="Block, strap"></div>
         </div>
 
+        <div class="fields wrap" data-for="Cardio">
+          <div class="full">
+            <div class="label">Intensity</div>
+            <div class="choice-row five" id="f-intensity">
+              <button type="button" data-v="1">1<small>Very easy</small></button>
+              <button type="button" data-v="2">2<small>Easy</small></button>
+              <button type="button" data-v="3">3<small>Moderate</small></button>
+              <button type="button" data-v="4">4<small>Hard</small></button>
+              <button type="button" data-v="5">5<small>Max</small></button>
+            </div>
+          </div>
+          <div class="field"><label class="label" for="f-minutes">Duration (min)</label><input id="f-minutes" type="number" inputmode="numeric" min="0"></div>
+          <div class="field"><label class="label" for="f-date">Date</label><input id="f-date" type="date"></div>
+        </div>
+
         <label class="label" for="f-note">Note</label>
         <input id="f-note" type="text" placeholder="Optional">
 
@@ -216,7 +232,7 @@
       <h2>Install on your phone</h2>
       <p>In Chrome on Android, open the menu (three dots) and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>
       <button id="btn-install" class="secondary" hidden>Install now</button>
-      <p class="muted small">App version 12</p>
+      <p class="muted small">App version 13</p>
     </section>
   </main>
 

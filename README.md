@@ -12,6 +12,8 @@ shows what you did last time so you know what to beat, and saves it to your own 
 - **Voice entry for three kinds of training.** Gym: exercise, equipment (barbell, dumbbell, cable, machine, bodyweight), one side or both, sets, reps, weight. Pilates: reps with good form,
   reformer springs (tapped by colour, yellow to green), box, hand and ankle weights. Yoga: asana, a 1 to 5 form
   score, side, hold time, props.
+- **Cardio**: aqua exercise, barre, swimming, running, walking, spinning, dancing, boxing, padel, with duration, a 1 to 5
+  intensity and date. Each activity counts toward the muscles it works (e.g. barre and spinning load the legs).
 - **"Last time" for every exercise**, plus your heaviest weight or best form score, so each session can build on the last.
 - **Quick-pick buttons** for your most used exercises in the last 60 days, topped up with common ones.
 - **Soreness tab** to log soreness by body part (tap once, twice or three times for mild to hard to move), any day. A **check-in** also pops up on the two days after training. Any pain is flagged next to that

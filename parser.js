@@ -90,7 +90,7 @@
 
   // Anything said after "note", or from a word like "felt" or "heavy" on, is kept as a note.
   const NOTE_WORD = /\b(notes?|comments?)\b[:,.]?\s*/i;
-  const NOTE_START = /\b(felt|feel|feels|feeling|it was|but(?! short)|because|struggled|struggling|failed|failure|pain|painful|sore|hurts?|tired|wobbly|shaky|easy|easier|hard|harder|heavy|heavier|lighter|next time|need to|should)\b/i;
+  const NOTE_START = /\b(felt|feel|feels|feeling|it was|but(?! short)|because|struggled|struggling|failed|failure|pain|painful|sore|hurts?|tired|exhausted|wobbly|shaky|shaking|burning|tight|stiff|weak|great|easy|easier|hard|harder|heavy|heavier|lighter|next time|need to|should)\b/i;
   function splitNote(text) {
     const raw = String(text || '');
     let cut = -1;
@@ -100,6 +100,9 @@
     const b = raw.match(NOTE_START);
     if (b && (cut < 0 || b.index < cut)) { cut = b.index; noteFrom = b.index; }
     if (cut < 0) return { main: raw, note: '' };
+    // "legs were shaking", "left knee felt off": keep the body part with the comment.
+    const before = raw.slice(0, cut).match(/((?:my |the )?(?:left |right |lower |upper )?(?:legs?|arms?|back|knees?|shoulders?|hips?|glutes|core|neck|wrists?|ankles?|calf|calves|quads|hamstrings|feet|foot|elbows?)(?: (?:were|was|is|are))?)\s*$/i);
+    if (before && noteFrom === cut) { cut -= before[0].length; noteFrom = cut; }
     const note = raw.slice(noteFrom).replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, '').replace(/^(but|and|so|because)\s+/i, '');
     return { main: raw.slice(0, cut), note: note };
   }
@@ -241,7 +244,43 @@
   const parsePilates = withNote(pilatesFields);
   const parseYoga = withNote(yogaFields);
 
-  const api = { normalise, splitNote, parseGym, parsePilates, parseYoga, matchExercise, defaultEquipment, defaultSides, EQUIPMENT, COLOURS };
+  // Cardio: "spinning 45 minutes intensity 4", "walk an hour easy", "padel 90 min, hard".
+  const INTENSITY_WORDS = [
+    [5, /\b(very hard|max(?:imum)?|all out|exhausting)\b/],
+    [1, /\b(very easy|very light|recovery)\b/],
+    [4, /\b(hard|high|intense|tough|vigorous)\b/],
+    [2, /\b(easy|light|low|gentle)\b/],
+    [3, /\b(moderate|medium|normal|steady)\b/],
+  ];
+  function parseCardio(text, known, aliases) {
+    let t = ' ' + String(text || '').toLowerCase() + ' ';
+    let intensity = null;
+    let m = normalise(t).match(new RegExp('\\b(?:intensity|level|effort|rpe)(?: (?:of|was|is))? ' + NUM + '(?: out of (?:5|five))?'));
+    if (m) {
+      intensity = Math.max(1, Math.min(5, Math.round(num(m[1]))));
+      t = t.replace(/\b(?:intensity|level|effort|rpe)(?: (?:of|was|is))? (?:\S+)(?: out of (?:5|five))?/, ' ');
+    } else {
+      for (const [v, re] of INTENSITY_WORDS) {
+        const mm = t.match(new RegExp('(?:intensity |effort )?' + re.source));
+        if (mm) { intensity = v; t = t.replace(mm[0], ' '); break; }
+      }
+    }
+    const sp = splitNote(t);
+    const s = { t: normalise(sp.main) };
+    let minutes = null;
+    if ((m = take(s, new RegExp(NUM + ' (?:hours?|hrs?|h)(?: and (?:a half|' + NUM + ' (?:minutes?|mins?)))?')))) {
+      minutes = num(m[1]) * 60 + (m[0].includes('half') ? 30 : m[2] ? num(m[2]) : 0);
+    } else if ((m = take(s, /\b(?:an|one|1) hour and a half\b|\bhour and a half\b/))) minutes = 90;
+    else if ((m = take(s, /\bhalf (?:an )?hour\b/))) minutes = 30;
+    else if ((m = take(s, /\b(?:an|one) hour\b/))) minutes = 60;
+    if (minutes == null && (m = take(s, new RegExp(NUM + ' ?(?:minutes?|mins?|m)\\b')))) minutes = num(m[1]);
+    if (minutes == null && (m = take(s, new RegExp('\\b' + NUM + '\\b')))) minutes = num(m[1]);
+    s.t = s.t.replace(/\b(minutes?|mins?|hours?|intensity|session|class|went|for)\b/g, ' ');
+    const md = matchDetail(leftoverName(s.t), known, aliases);
+    return { exercise: md.name, minutes: minutes, intensity: intensity, note: joinNote(md.extra, sp.note) };
+  }
+
+  const api = { normalise, splitNote, parseGym, parsePilates, parseYoga, parseCardio, matchExercise, defaultEquipment, defaultSides, EQUIPMENT, COLOURS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.GymParser = api;
 })(typeof window !== 'undefined' ? window : globalThis);

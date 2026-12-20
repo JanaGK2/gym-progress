@@ -85,6 +85,28 @@
   add(['downward-facing dog'], { 'Shoulders': S });
   add(['tree pose', 'eagle pose'], { 'Hip abductors': S });
 
+  // Cardio: muscle work per 30 minutes at moderate intensity (3 of 5), in set-equivalents.
+  // Scaled by minutes / 30 and intensity / 3. These are estimates.
+  const CARDIO = {
+    'aqua exercise': { 'Quadriceps': 1, 'Glutes': 1, 'Core': 1, 'Shoulders': 1, 'Hamstrings': 0.5 },
+    'barre': { 'Glutes': 3, 'Quadriceps': 3, 'Calves': 2, 'Hip abductors': 2, 'Hip adductors': 2, 'Core': 2, 'Hamstrings': 1, 'Shoulders': 1 },
+    'swimming': { 'Upper back': 3, 'Shoulders': 3, 'Core': 1.5, 'Triceps': 1, 'Chest': 1, 'Glutes': 0.5, 'Hamstrings': 0.5 },
+    'running': { 'Quadriceps': 2, 'Calves': 2, 'Hamstrings': 1.5, 'Glutes': 1.5, 'Core': 0.5 },
+    'walking': { 'Calves': 1, 'Quadriceps': 0.5, 'Glutes': 0.5, 'Hamstrings': 0.5 },
+    'spinning': { 'Quadriceps': 3, 'Glutes': 2, 'Calves': 1, 'Hamstrings': 1 },
+    'dancing': { 'Calves': 1.5, 'Quadriceps': 1.5, 'Glutes': 1, 'Core': 1, 'Hip abductors': 0.5, 'Hip adductors': 0.5 },
+    'boxing': { 'Shoulders': 2.5, 'Core': 2, 'Triceps': 1, 'Chest': 1, 'Upper back': 1, 'Calves': 1, 'Quadriceps': 0.5 },
+    'padel': { 'Shoulders': 1.5, 'Core': 1.5, 'Quadriceps': 1.5, 'Calves': 1.5, 'Glutes': 1, 'Upper back': 0.5, 'Hip adductors': 0.5 },
+  };
+  function cardioLoad(e) {
+    const base = CARDIO[String(e.exercise || '').toLowerCase()];
+    if (!base) return null;
+    const f = ((e.minutes || 45) / 30) * ((e.intensity || 3) / 3);
+    const out = {};
+    for (const g of Object.keys(base)) out[g] = base[g] * f;
+    return out;
+  }
+
   // Mobility poses: known, but not muscle load.
   const STRETCH = /fold|butterfly|dragon|swan|square|shoelace|frog|happy baby|figure four|caterpillar|dragonfly|split(?! squat)|saddle|twist|melting heart|child|corpse|cat pose|cow pose|mountain|plough|plow|pigeon|lotus|fish pose|triangle|extended side angle/;
 
@@ -151,8 +173,22 @@
     for (const g of GROUPS) { week[g] = 0; recent[g] = 0; doneFor[g] = []; }
     const unknown = new Set();
     let counted = 0;
+    let cardioMinutes = 0;
+    let cardioSessions = 0;
     for (const e of entries) {
       if (e.deleted || !e.date || e.date < from || e.date > today) continue;
+      if (e.activity === 'Cardio') {
+        cardioSessions++;
+        cardioMinutes += e.minutes || 0;
+        const load = cardioLoad(e);
+        if (!load) { unknown.add(e.exercise); continue; }
+        counted++;
+        for (const g of Object.keys(load)) {
+          week[g] += load[g];
+          if (e.date >= recentFrom) recent[g] += load[g];
+        }
+        continue;
+      }
       const m = musclesFor(e.exercise);
       if (!m.known) { unknown.add(e.exercise); continue; }
       counted++;
@@ -199,27 +235,28 @@
       if (pain[g]) { item.why = 'You noted pain here'; avoid.push(item); continue; }
       if (item.sore >= 3) { item.why = 'Very sore'; avoid.push(item); continue; }
       if (item.sore === 2) { item.why = 'Still sore'; easy.push(item); continue; }
-      if (item.recent > HIGH_RECENT) { item.why = item.recent + ' sets since yesterday, give it time to recover'; easy.push(item); continue; }
-      if (item.sets > HIGH_WEEK) { item.why = item.sets + ' sets this week, a lot already'; easy.push(item); continue; }
+      if (item.recent > HIGH_RECENT) { item.why = 'About ' + Math.round(item.recent) + ' sets of work since yesterday, give it time to recover'; easy.push(item); continue; }
+      if (item.sets > HIGH_WEEK) { item.why = 'About ' + Math.round(item.sets) + ' sets this week, a lot already'; easy.push(item); continue; }
       if (item.sets < LOW) {
-        item.why = item.sets === 0 ? 'Not trained in the last 7 days' : 'Only ' + item.sets + (item.sets === 1 ? ' set' : ' sets') + ' in 7 days';
+        const n = Math.round(item.sets * 2) / 2;
+        item.why = item.sets === 0 ? 'Not trained in the last 7 days' : 'Only ' + n + (n === 1 ? ' set' : ' sets') + ' in 7 days';
         item.suggest = (doneFor[g].length ? doneFor[g] : []).concat(EXAMPLES[g]).filter((x, i, a) => a.indexOf(x) === i).slice(0, 3);
         focus.push(item);
         continue;
       }
-      item.why = item.sets + ' sets in 7 days';
+      item.why = Math.round(item.sets) + ' sets in 7 days';
       fine.push(item);
     }
     focus.sort((a, b) => a.sets - b.sets);
     easy.sort((a, b) => b.recent - a.recent || b.sets - a.sets);
     return {
-      today: today, counted: counted, unknown: Array.from(unknown), week: week,
+      today: today, counted: counted, cardioMinutes: cardioMinutes, cardioSessions: cardioSessions, unknown: Array.from(unknown), week: week,
       avoid: avoid, easy: easy, focus: focus, fine: fine,
       joints: Array.from(joints), overallSore: overall, generalPain: generalPain, painNote: painNote,
     };
   }
 
-  const api = { GROUPS, EXAMPLES, musclesFor, assess, LOW, HIGH_WEEK, HIGH_RECENT };
+  const api = { GROUPS, EXAMPLES, CARDIO, cardioLoad, musclesFor, assess, LOW, HIGH_WEEK, HIGH_RECENT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Muscles = api;
 })(typeof window !== 'undefined' ? window : globalThis);
