@@ -46,6 +46,46 @@ The app was written with Claude, but it doesn't use an AI model while it runs:
 The app itself is plain HTML, CSS and JavaScript with no build step, served by GitHub Pages and installable as
 an app (it has a manifest and an offline service worker).
 
+## Making Focus more precise
+
+**First version.** Focus started with a short list typed into `muscles.js`: main muscles count 1, helpers 0.5. It was quick to build, but
+it missed exercises, and guessing from words in a name got some wrong. A fly facing the TRX anchor works the rear shoulders, not the chest.
+
+**Now.** The app can load a separate file made from an exercise dataset built for this purpose:
+
+- It covers 104 gym, reformer, mat pilates and yoga exercises, each with its main, helping and steadying muscles.
+- The entries come from published sources and from an experienced practitioner. 62 exercises were reviewed in full. For the other 42, four AI
+  models gave a second opinion, and the practitioner answered the unclear questions and spot checks.
+- The same name can mean different exercises, so the app also looks at the activity and equipment. A gym shoulder press is not a reformer shoulder press.
+- Steadying muscles now count too. As more muscles count, the limits are higher. They are practical settings, not medical advice.
+
+| | Built-in list | With a data file |
+|---|---|---|
+| Main / helper / steadying | 1 / 0.5 / not counted | 1 / 0.6 / 0.4 |
+| Needs work, under (7 days) | 4 sets | 18 sets |
+| Go easy, over (7 days) | 16 sets | 50 sets |
+| Go easy, over (today and yesterday) | 8 sets | 20 sets |
+
+**The dataset is not in this repository.** The file is loaded by hand and stays on the phone. Without one, the app uses the built-in list.
+`tools/make_muscle_file.py` shows how the file is made: it maps detailed muscles to the app's 13 groups. It needs the private dataset to run.
+
+You can also write your own file. This is the whole format, with an invented exercise:
+
+```json
+{
+  "format": "gym-muscles",
+  "version": 1,
+  "made": "2026-01-31",
+  "exercises": { "lumen-press": { "Chest": "main", "Triceps": "helper", "Core": "steady" } },
+  "names": { "gym|lumen press": ["lumen-press"] }
+}
+```
+
+Roles are `main`, `helper` and `steady`. Names start with `gym`, `yoga`, `reformer` or `mat` and are in lower case, with spaces instead of
+hyphens, apostrophes and brackets. A name can point to several exercises, which are then averaged. The muscle groups are listed in `muscles.js`.
+
+**Still missing:** stretches, and muscles the app has no group for, such as the hip flexors and forearms.
+
 ## Setting it up
 
 1. Open the live app and tap **Setup**. The steps are shown in the app: create a Google Sheet, paste the script

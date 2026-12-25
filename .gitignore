@@ -1,1 +1,4 @@
 node_modules/
+# private muscle data files
+*muscle-data*.json
+own_names.json
