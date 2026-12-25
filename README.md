@@ -22,6 +22,8 @@ shows what you did last time so you know what to beat, and saves it to your own 
   which muscle groups to avoid, which to go easy on, and which need work, with example exercises. Each
   exercise is mapped to 13 muscle groups (`muscles.js`): under 4 weighted sets a week means needs work, and over
   16 a week, or over 8 since yesterday, means go easy.
+- **Optional muscle data file**: Setup > *Update muscle data* loads a private file with more exact muscles per exercise. It stays on the
+  phone. With a file, helpers count 0.6 and steadying muscles 0.4, and the limits are 18, 50 and 20. Exercises that aren't in it use the built-in list.
 - **History** by day, filterable by exercise.
 - **Works with weak gym Wi-Fi.** Entries are saved on the phone first and sent to the Sheet when you're online.
 - **Your data stays yours.** Each entry is one row in a Google Sheet in your own Drive (tabs: Log, Check-ins,
@@ -57,5 +59,5 @@ mainstream version would need a "Sign in with Google" flow instead.
 ## Development
 
 - No dependencies. Serve the folder (e.g. `python3 -m http.server`) and open it.
-- Tests: `node --test tests/parser.test.js tests/muscles.test.js`
+- Tests: `node --test tests/parser.test.js tests/muscles.test.js tests/muscledata.test.js`
 - When you change app files, bump `VERSION` in `sw.js` so installed copies update.

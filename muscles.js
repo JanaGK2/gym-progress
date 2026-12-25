@@ -137,6 +137,67 @@
     return { muscles: {}, known: false };
   }
 
+  // ---------- optional private data file ----------
+  // Loaded by hand in Setup and kept on the phone. It is never part of this public code.
+  const ROLE = { main: 1, helper: 0.6, steady: 0.4 };
+  const SHARED = ['reformer', 'mat', 'gym', 'yoga'];
+  let data = null;
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+  const simp = (x) => String(x || '').toLowerCase().replace(/[-'’()]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  function loadData(d) {
+    const bad = (error) => ({ ok: false, error: error });
+    if (!isObj(d) || d.format !== 'gym-muscles') return bad('This is not a muscle data file.');
+    if (d.version !== 1) return bad('This file needs a newer version of the app.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.made) || !isObj(d.exercises) || !isObj(d.names)) return bad('The file is damaged.');
+    const ids = Object.keys(d.exercises);
+    if (!ids.length || !Object.keys(d.names).length) return bad('The file is empty.');
+    for (const id of ids) {
+      const m = d.exercises[id];
+      if (!isObj(m) || Object.keys(m).some((g) => !GROUPS.includes(g) || !has(ROLE, m[g]))) return bad('The file is damaged.');
+    }
+    for (const k of Object.keys(d.names)) {
+      const list = d.names[k];
+      if (!Array.isArray(list) || !list.length || list.some((id) => !has(d.exercises, id))) return bad('The file is damaged.');
+    }
+    data = d;
+    return { ok: true, count: ids.length, made: d.made };
+  }
+  function clearData() { data = null; }
+  function dataInfo() { return data ? { count: Object.keys(data.exercises).length, made: data.made } : null; }
+
+  // Finds an entry in the data file: name with its activity and equipment first, then the name alone if only one exercise has it.
+  function fromData(e) {
+    if (!data) return null;
+    const n = simp(e.exercise);
+    const get = (kind) => (has(data.names, kind + '|' + n) ? data.names[kind + '|' + n] : null);
+    let kind = { Gym: 'gym', Yoga: 'yoga' }[e.activity];
+    if (e.activity === 'Pilates') {
+      if (e.equipment === 'Other') return null; // chair, tower: not the same as the reformer exercise of that name
+      kind = e.equipment === 'Mat' ? 'mat' : 'reformer';
+    }
+    let ids = get(kind);
+    if (!ids) {
+      const other = SHARED.map(get).filter(Boolean);
+      if (new Set(other.map((x) => x.join())).size === 1) ids = other[0];
+    }
+    if (!ids) return null;
+    const out = {};
+    for (const id of ids) {
+      const m = data.exercises[id];
+      for (const g of Object.keys(m)) out[g] = (out[g] || 0) + ROLE[m[g]] / ids.length;
+    }
+    const main = Object.keys(out).filter((g) => ids.some((id) => data.exercises[id][g] === 'main'));
+    return { muscles: out, main: main, known: true };
+  }
+  function musclesForEntry(e) {
+    const d = fromData(e);
+    if (d) return d;
+    const m = musclesFor(e.exercise);
+    return { muscles: m.muscles, main: Object.keys(m.muscles).filter((g) => m.muscles[g] === P), known: m.known, estimated: !!data && m.known };
+  }
+
   // How much one logged entry counts, in "sets".
   function entrySets(e) {
     if (e.activity === 'Gym') return 1;       // each gym entry is one set
@@ -156,6 +217,10 @@
   const LOW = 4;          // fewer weighted sets than this in 7 days: needs work
   const HIGH_WEEK = 16;   // more than this in 7 days: a lot
   const HIGH_RECENT = 8;  // more than this today and yesterday: still recovering
+  // With a data file more muscles count per exercise, so the limits are higher.
+  function limits() {
+    return data ? { low: 18, highWeek: 50, highRecent: 20 } : { low: LOW, highWeek: HIGH_WEEK, highRecent: HIGH_RECENT };
+  }
 
   function addDays(ds, n) {
     const d = new Date(ds + 'T12:00:00');
@@ -172,6 +237,8 @@
     const doneFor = {};
     for (const g of GROUPS) { week[g] = 0; recent[g] = 0; doneFor[g] = []; }
     const unknown = new Set();
+    const estimated = new Set();
+    const lim = limits();
     let counted = 0;
     let cardioMinutes = 0;
     let cardioSessions = 0;
@@ -189,14 +256,15 @@
         }
         continue;
       }
-      const m = musclesFor(e.exercise);
+      const m = musclesForEntry(e);
       if (!m.known) { unknown.add(e.exercise); continue; }
+      if (m.estimated) estimated.add(e.exercise);
       counted++;
       const sets = entrySets(e);
       for (const g of Object.keys(m.muscles)) {
         week[g] += sets * m.muscles[g];
         if (e.date >= recentFrom) recent[g] += sets * m.muscles[g];
-        if (m.muscles[g] === P && !doneFor[g].includes(e.exercise)) doneFor[g].push(e.exercise);
+        if (m.main.includes(g) && !doneFor[g].includes(e.exercise)) doneFor[g].push(e.exercise);
       }
     }
 
@@ -235,9 +303,9 @@
       if (pain[g]) { item.why = 'You noted pain here'; avoid.push(item); continue; }
       if (item.sore >= 3) { item.why = 'Very sore'; avoid.push(item); continue; }
       if (item.sore === 2) { item.why = 'Still sore'; easy.push(item); continue; }
-      if (item.recent > HIGH_RECENT) { item.why = 'About ' + Math.round(item.recent) + ' sets of work since yesterday, give it time to recover'; easy.push(item); continue; }
-      if (item.sets > HIGH_WEEK) { item.why = 'About ' + Math.round(item.sets) + ' sets this week, a lot already'; easy.push(item); continue; }
-      if (item.sets < LOW) {
+      if (item.recent > lim.highRecent) { item.why = 'About ' + Math.round(item.recent) + ' sets of work since yesterday, give it time to recover'; easy.push(item); continue; }
+      if (item.sets > lim.highWeek) { item.why = 'About ' + Math.round(item.sets) + ' sets this week, a lot already'; easy.push(item); continue; }
+      if (item.sets < lim.low) {
         const n = Math.round(item.sets * 2) / 2;
         item.why = item.sets === 0 ? 'Not trained in the last 7 days' : 'Only ' + n + (n === 1 ? ' set' : ' sets') + ' in 7 days';
         item.suggest = (doneFor[g].length ? doneFor[g] : []).concat(EXAMPLES[g]).filter((x, i, a) => a.indexOf(x) === i).slice(0, 3);
@@ -250,13 +318,13 @@
     focus.sort((a, b) => a.sets - b.sets);
     easy.sort((a, b) => b.recent - a.recent || b.sets - a.sets);
     return {
-      today: today, counted: counted, cardioMinutes: cardioMinutes, cardioSessions: cardioSessions, unknown: Array.from(unknown), week: week,
+      today: today, counted: counted, cardioMinutes: cardioMinutes, cardioSessions: cardioSessions, unknown: Array.from(unknown), estimated: Array.from(estimated), week: week,
       avoid: avoid, easy: easy, focus: focus, fine: fine,
       joints: Array.from(joints), overallSore: overall, generalPain: generalPain, painNote: painNote,
     };
   }
 
-  const api = { GROUPS, EXAMPLES, CARDIO, cardioLoad, musclesFor, assess, LOW, HIGH_WEEK, HIGH_RECENT };
+  const api = { GROUPS, EXAMPLES, CARDIO, cardioLoad, musclesFor, assess, limits, loadData, clearData, dataInfo, LOW, HIGH_WEEK, HIGH_RECENT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Muscles = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -35,7 +35,7 @@
         <summary>Last 7 days by muscle</summary>
         <p class="muted small legend"><span class="dot low"></span>needs work <span class="dot"></span>on track <span class="dot high"></span>a lot</p>
         <div id="focus-bars"></div>
-        <p class="muted small">Sets are counted per muscle: a gym set counts 1 for the main muscle and 0.5 for helpers, a pilates block counts 2, a yoga pose 1, and 30 minutes of moderate cardio counts 0.5 to 3 depending on the activity (barre and spinning are heavy on legs, swimming and boxing on shoulders and back). Under 4 in a week means it needs work; over 16 in a week, or over 8 since yesterday, means go easy.</p>
+        <p class="muted small" id="focus-how">Sets are counted per muscle: a gym set counts 1 for the main muscle and 0.5 for helpers, a pilates block counts 2, a yoga pose 1, and 30 minutes of moderate cardio counts 0.5 to 3 depending on the activity (barre and spinning are heavy on legs, swimming and boxing on shoulders and back). Under 4 in a week means it needs work; over 16 in a week, or over 8 since yesterday, means go easy.</p>
       </details>
     </section>
 
@@ -225,6 +225,11 @@
     <section class="card">
       <h2>Your data</h2>
       <button id="btn-pull" class="secondary">Load history from the Sheet</button>
+      <h3>Muscle data for Focus</h3>
+      <p class="muted small" id="muscle-info"></p>
+      <button id="btn-muscles" class="secondary">Update muscle data</button>
+      <input id="f-muscles" type="file" hidden>
+      <p id="muscle-result" class="muted small" role="status"></p>
       <button id="btn-export" class="secondary">Download a backup (CSV)</button>
       <p id="data-result" class="muted"></p>
     </section>
@@ -232,7 +237,7 @@
       <h2>Install on your phone</h2>
       <p>In Chrome on Android, open the menu (three dots) and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>
       <button id="btn-install" class="secondary" hidden>Install now</button>
-      <p class="muted small">App version 13</p>
+      <p class="muted small">App version 14</p>
     </section>
   </main>
 

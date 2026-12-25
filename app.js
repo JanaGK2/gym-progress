@@ -21,6 +21,13 @@
     return Array.from(a, (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
   }
 
+  // The muscle data file for Focus. It is kept on this phone only, apart from the log.
+  const MUSCLE_KEY = 'workoutlog.muscles';
+  try {
+    const saved = localStorage.getItem(MUSCLE_KEY);
+    if (saved) window.Muscles.loadData(JSON.parse(saved));
+  } catch (e) { /* Focus then uses the app's own list */ }
+
   // ---------- dates ----------
   const pad = (n) => String(n).padStart(2, '0');
   function dayStr(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -595,13 +602,19 @@
       if (r.focus.length > 4) html += '<p class="muted small">Also light this week: ' + esc(r.focus.slice(4).map((x) => x.group).join(', ')) + '.</p>';
       if (r.cardioSessions) html += '<p class="muted small">Cardio this week: ' + r.cardioSessions + (r.cardioSessions === 1 ? ' session, ' : ' sessions, ') + r.cardioMinutes + ' min.</p>';
       if (r.fine.length) html += '<p class="muted small">On track: ' + esc(r.fine.map((x) => x.group).join(', ')) + '.</p>';
+      if (r.estimated.length) html += '<p class="muted small">Estimated, not in your data file: ' + esc(r.estimated.join(', ')) + '.</p>';
       if (r.unknown.length) html += '<p class="muted small">Not counted yet (unknown muscles): ' + esc(r.unknown.join(', ')) + '.</p>';
     }
     body.innerHTML = html;
-    const max = Math.max(M.HIGH_WEEK, ...Object.values(r.week));
+    const lim = M.limits();
+    if (M.dataInfo()) {
+      $('focus-how').textContent = 'Sets are counted per muscle: a gym set counts 1 for a main muscle, 0.6 for a helper and 0.4 for a muscle that holds steady. A pilates block counts 2, a yoga pose 1, and cardio depends on the activity, minutes and intensity. Under ' + lim.low +
+        ' in a week means it needs work; over ' + lim.highWeek + ' in a week, or over ' + lim.highRecent + ' since yesterday, means go easy.';
+    }
+    const max = Math.max(lim.highWeek, ...Object.values(r.week));
     $('focus-bars').innerHTML = M.GROUPS.map((g) => {
       const v = Math.round(r.week[g] * 10) / 10;
-      const cls = v < M.LOW ? 'low' : v > M.HIGH_WEEK ? 'high' : '';
+      const cls = v < lim.low ? 'low' : v > lim.highWeek ? 'high' : '';
       return '<div class="bar"><span class="n">' + esc(g) + '</span><span class="track"><span class="fill ' + cls + '" style="width:' +
         Math.min(100, (v / max) * 100) + '%"></span></span><span class="v">' + v + '</span></div>';
     }).join('');
@@ -716,7 +729,29 @@
   setInterval(() => { if (state.queue.length) { state.syncError = ''; flush(); } }, 30000);
 
   // ---------- setup screen ----------
+  function renderMuscleInfo() {
+    const i = window.Muscles.dataInfo();
+    $('muscle-info').textContent = i
+      ? 'Focus uses your data file with ' + i.count + ' exercises, made on ' + new Date(i.made + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + '.'
+      : 'Focus uses the short list built into the app. If you have a muscle data file, load it here. It stays on this phone.';
+  }
+  $('btn-muscles').addEventListener('click', () => $('f-muscles').click());
+  $('f-muscles').addEventListener('change', async () => {
+    const file = $('f-muscles').files[0];
+    $('f-muscles').value = '';
+    if (!file) return;
+    const out = $('muscle-result');
+    let d;
+    try { d = JSON.parse(await file.text()); } catch (e) { out.textContent = 'This is not a muscle data file. Nothing was changed.'; return; }
+    const r = window.Muscles.loadData(d);
+    if (!r.ok) { out.textContent = r.error + ' Nothing was changed.'; return; }
+    try { localStorage.setItem(MUSCLE_KEY, JSON.stringify(d)); out.textContent = 'Muscle data updated.'; }
+    catch (e) { out.textContent = 'Loaded for now, but this phone had no room to keep it.'; }
+    renderMuscleInfo();
+  });
   async function renderSettings() {
+    renderMuscleInfo();
+    $('muscle-result').textContent = '';
     $('set-url').value = state.settings.url || '';
     $('set-secret').value = state.settings.secret;
     try {
